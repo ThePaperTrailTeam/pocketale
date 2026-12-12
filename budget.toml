@@ -8,10 +8,11 @@ limit = 10_485_760
 engine = 1_048_576
 graphics = 3_145_728
 code_rooms_text = 1_048_576
-sound_effects = 524_288
-music = 4_194_304
-margin = 524_288
+sound_effects = 2_621_440
+# Note data, the instruments, and the Opus tracks that are not notes.
+music = 1_572_864
+margin = 1_048_576
 
 [music]
-# The lowest Opus bitrate that the shrinker accepts, in bits each second.
+# The lowest Opus bitrate for a track that is not notes, in bits each second.
 min_bitrate = 12_000
