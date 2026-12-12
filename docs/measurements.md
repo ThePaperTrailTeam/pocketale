@@ -38,3 +38,29 @@ The categories add up to the input size.
 - Page items: 570 groups with the same pixels, with 835 items that are
   copies.
 - No asset is without a reference in the structure of the file.
+
+## Repeats inside the music tracks
+
+A scratch tool decoded each track to mono at 11,025 Hz with ffmpeg. It
+compared the spectrum of frames 0.1 s apart and looked for the lag at which
+the end of a track repeats an earlier section (a lag of 5 s or more, a
+repeat of 3 s or more). On a synthetic track with a 15 s intro and a 20 s
+section played three times, it found a 20.0 s loop and 40.1 s of repeats.
+The correct value is 40 s.
+
+| Threshold of similarity | Repeats  | Silence at start and end | Music to keep      |
+|-------------------------|----------|--------------------------|--------------------|
+| 0.92                    | 335.4 s  | 61.8 s                   | 8,164.0 s          |
+| 0.85                    | 746.1 s  | 61.8 s                   | 7,753.3 s          |
+
+Most tracks hold their loop one time only. Storing each loop once removes
+at most about 9 % of the music.
+
+With 7,753.3 s of music to keep:
+
+- at 12 kbps, the music needs 11,629,950 bytes;
+- at 6 kbps, it needs 5,814,975 bytes;
+- the music budget of 4,194,304 bytes fits 4.3 kbps.
+
+The tool did not look for tracks that are slowed or pitched copies of other
+tracks.
