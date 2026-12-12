@@ -7,6 +7,9 @@
 
 mod error;
 mod form;
+pub mod gen8;
+pub mod reader;
+pub mod strg;
 
 #[cfg(any(test, feature = "test-writer"))]
 pub mod writer;
