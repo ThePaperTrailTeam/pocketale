@@ -5,6 +5,7 @@
 //! All numbers are little endian. A pointer is an offset from the start of
 //! the file.
 
+pub mod audio;
 mod error;
 mod form;
 pub mod gen8;
