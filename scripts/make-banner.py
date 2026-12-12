@@ -8,14 +8,19 @@ Run it from any folder:
 It writes five files:
 
     assets/logo.svg      the mark on a dark tile
-    assets/banner.svg    the mark, the name, the tagline, and a size gauge
+    assets/banner.svg    the parts of a game, the mark, the name, and a gauge
     assets/banner.png    the same banner as pixels, for places with no SVG
     assets/favicon.svg   the same picture as the logo
     assets/favicon.ico   the mark alone, at 16 and at 32 pixels
 
 The mark is two books in a small pocket. The books are a big game. The
-pocket is the small build that pocketale writes. The gauge in the banner
-is nearly full, but the build stays under the 10 MiB line.
+pocket is the small build that pocketale writes.
+
+In the banner, the parts of a game fly into the pocket: a game pad, a
+picture, a piece of music, and a page. Each part is smaller than the part
+before it, and the last parts are only crumbs that fall in beside the
+books. At the right are the name, the tagline, and a size gauge. The gauge is nearly full, but the build
+stays under the 10 MiB line.
 
 All the art is pixel art on a grid of cells. Each picture is a grid first.
 The script then writes the grid as SVG paths and as PNG pixels. Thus the
@@ -218,21 +223,102 @@ def logo_grid():
 
 # ---------------------------------------------------------------- the banner
 
-WIDTH, HEIGHT = 250, 60  # cells
+WIDTH, HEIGHT = 280, 70  # cells
 CELL = 4  # pixels for each cell of the banner
-TAGLINE = "A BIG GAME IN A SMALL POCKET."
+TAGLINE = ("A BIG GAME", "IN A SMALL POCKET.")
 LABEL = "< 10 MiB"
-NAME_X = 56
+NAME_X = 164
+RULE_X = 155
+
+# The parts of a game, as small icons. A dot is an empty cell.
+ICON_COLORS = {
+    "O": PALETTE["O"],
+    "G": "#a78bfa",  # the body of the game pad
+    "W": "#ede9fe",  # the cross on the game pad
+    "B": "#fbbf24",  # the buttons on the game pad
+    "K": "#7dd3fc",  # the sky in the picture
+    "Y": "#fbbf24",  # the sun in the picture
+    "H": "#2dd4bf",  # the hills in the picture
+    "N": "#f472b6",  # the music
+    "P": "#fef3c7",  # the page
+    "L": "#a8a29e",  # the lines of text on the page
+}
+
+GAME_PAD = (
+    "..OOOOOOOO..",
+    ".OGGGGGGGGO.",
+    "OGGWGGGGBGGO",
+    "OGWWWGGBGBGO",
+    "OGGWGGGGBGGO",
+    "OGGGOOOOGGGO",
+    ".OOO....OOO.",
+)
+PICTURE = (
+    "OOOOOOOO",
+    "OKKKKKKO",
+    "OKKKKYKO",
+    "OKKKKKKO",
+    "OKKHKKKO",
+    "OKHHHKHO",
+    "OHHHHHHO",
+    "OOOOOOOO",
+)
+MUSIC = (
+    "..NNNNN",
+    "..NNNNN",
+    "..N...N",
+    "..N...N",
+    "NNN.NNN",
+    "NNN.NNN",
+)
+PAGE = (
+    "OOOOO.",
+    "OPPPOO",
+    "OLLPPO",
+    "OPPPPO",
+    "OLLLPO",
+    "OPPPPO",
+    "OLLPPO",
+    "OOOOOO",
+)
+
+# The path of the parts into the pocket: the icon, its scale, and the
+# centre of the icon. Each part is smaller than the part before it.
+FLIGHT = (
+    (GAME_PAD, 3, 24, 46),
+    (PICTURE, 2, 54, 30),
+    (MUSIC, 2, 74, 21),
+    (PAGE, 1, 89, 15),
+)
+# After the icons, the parts are only squares: the side, and the centre.
+CRUMBS = (
+    (4, 98, 11),
+    (3, 106, 8),
+    (3, 113, 7),
+    (2, 120, 7),
+    (2, 126, 9),
+    (2, 131, 12),
+    (1, 135, 16),
+    (1, 137, 20),
+)
+CRUMB_COLORS = (
+    "#a78bfa", "#7dd3fc", "#f472b6", "#fef3c7",
+    "#2dd4bf", "#fbbf24", "#ede9fe", "#7dd3fc",
+)
 
 
-def gauge(grid, x, y):
+def icon(picture):
+    return [[ICON_COLORS[c] if c != "." else None for c in row] for row in picture]
+
+
+def gauge(grid, x, y, width):
     """A size gauge. It is nearly full and it stops before the limit."""
-    width, height = 120, 7
+    height = 7
     grid.rect(x, y, width, height, GAUGE_LINE)
     grid.rect(x + 1, y + 1, width - 2, height - 2, GAUGE_EMPTY)
-    segments = 29  # of 30: the build fills 29 parts of the 30
-    for index in range(segments):
-        color = NAME_COLORS[min(index * len(NAME_COLORS) // 30, len(NAME_COLORS) - 1)]
+    total = (width - 3) // 4
+    for index in range(total - 1):  # one part of the gauge stays empty
+        color = NAME_COLORS[index * len(NAME_COLORS) // total]
         grid.rect(x + 2 + index * 4, y + 2, 3, height - 4, color)
     # The limit: a white line at the end of the gauge.
     grid.rect(x + width - 1, y - 2, 1, height + 4, LIMIT)
@@ -243,16 +329,30 @@ def banner_grid():
     grid = Grid(WIDTH, HEIGHT)
     rounded_panel(grid, 6, PANEL, EDGE)
 
-    # The dots in the back. They are dim at the left and stronger at the right.
-    for y in range(4, HEIGHT - 3, 5):
-        for x in range(128, WIDTH - 3, 5):
-            grid.set(x, y, DOT if x > 190 else DOT_DIM)
+    # The dots in the back, at the right. They get stronger to the right.
+    for y in range(5, HEIGHT - 3, 5):
+        for x in range(RULE_X + 10, WIDTH - 3, 5):
+            grid.set(x, y, DOT if x > 225 else DOT_DIM)
 
-    grid.blit(mark_grid(), 12, 14, scale=2)
-    grid.text("pocketale", NAME_X, 10, 2, NAME_COLORS)
-    grid.text(TAGLINE, NAME_X, 33, 1, TEXT)
-    end = gauge(grid, NAME_X, 46)
-    grid.text(LABEL, end + 5, 46, 1, LIMIT)
+    # The parts of the game fly into the pocket and get smaller on the way.
+    for picture, scale, cx, cy in FLIGHT:
+        w, h = len(picture[0]) * scale, len(picture) * scale
+        grid.blit(icon(picture), cx - w // 2, cy - h // 2, scale)
+    for (side, cx, cy), color in zip(CRUMBS, CRUMB_COLORS):
+        grid.rect(cx - side // 2, cy - side // 2, side, side, color)
+
+    # The mark, at three times the size.
+    grid.blit(mark_grid(), 100, 15, scale=3)
+
+    grid.rect(RULE_X, 12, 1, HEIGHT - 24, EDGE)
+
+    grid.text("pocketale", NAME_X, 8, 2, NAME_COLORS)
+    grid.text(TAGLINE[0], NAME_X, 31, 1, TEXT)
+    grid.text(TAGLINE[1], NAME_X, 41, 1, TEXT)
+    label_width = text_width(LABEL, 1)
+    name_width = text_width("pocketale", 2)
+    end = gauge(grid, NAME_X, 54, name_width - label_width - 5)
+    grid.text(LABEL, end + 5, 54, 1, LIMIT)
     return grid
 
 
