@@ -248,3 +248,19 @@ fn report_lists_the_largest_assets_first() {
     assert!(text.contains("size of each category"));
     assert!(text.contains("spr") || text.contains("page 0"));
 }
+
+#[test]
+fn report_prints_the_exact_bytes_of_each_category() {
+    let (data, _) = game_file();
+    let report = analyze(&data, &music(), BUDGET).unwrap();
+    let text = report.to_string();
+    for (c, n) in &report.categories {
+        // The padded label, so that "text" does not match "textures".
+        let label = format!("{:<22}", c.label());
+        let line = text
+            .lines()
+            .find(|l| l.trim_start().starts_with(&label))
+            .unwrap();
+        assert!(line.contains(&format!(" {n} B")), "{line}");
+    }
+}

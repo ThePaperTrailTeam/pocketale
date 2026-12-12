@@ -86,7 +86,14 @@ impl fmt::Display for Report {
             } else {
                 n as f64 * 100.0 / self.input_size as f64
             };
-            writeln!(f, "  {:<22}{:>12}{:>7.1} %", c.label(), human(n), pct)?;
+            writeln!(
+                f,
+                "  {:<22}{:>12}{:>14} B{:>7.1} %",
+                c.label(),
+                human(n),
+                n,
+                pct
+            )?;
         }
         writeln!(f)?;
         writeln!(f, "largest assets")?;
