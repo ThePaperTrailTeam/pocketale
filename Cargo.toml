@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/Stiven-Gjekaj/pocketale"
+authors = ["Stiven Gjekaj <stivenagostingjekaj@gmail.com>"]
+publish = false
+
+# Each version is exact. A new version of a dependency is a commit of its own,
+# so a change in behaviour has one place to look.
+[workspace.dependencies]
+pocketale-gmdata = { path = "crates/gmdata" }
+pocketale-analyze = { path = "crates/analyze" }
+clap = { version = "=4.6.10", features = ["derive"] }
+png = "=0.18.1"
+sha2 = "=0.11.3"
+toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde"] }
+serde = { version = "=1.0.230", features = ["derive"] }
+
+[workspace.lints.rust]
+rust_2018_idioms = { level = "warn", priority = -1 }
+# `deny` and not `forbid`: a crate that needs unsafe code allows it for one
+# item, with the reason next to it. `forbid` refuses that.
+unsafe_code = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+unwrap_used = "warn"
+
+# The engine binary counts against the size limit, so the release build
+# optimises for size.
+[profile.release]
+opt-level = "z"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

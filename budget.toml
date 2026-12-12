@@ -1,0 +1,17 @@
+# The size budget of one build, in bytes. The limit is the sum of the engine
+# binary for one OS and game.utp. Phase 1 measures the real sizes, and these
+# values change then.
+
+limit = 10_485_760
+
+[categories]
+engine = 1_048_576
+graphics = 3_145_728
+code_rooms_text = 1_048_576
+sound_effects = 524_288
+music = 4_194_304
+margin = 524_288
+
+[music]
+# The lowest Opus bitrate that the shrinker accepts, in bits each second.
+min_bitrate = 12_000

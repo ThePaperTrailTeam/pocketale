@@ -1,0 +1,15 @@
+[package]
+name = "pocketale-gmdata"
+description = "Reads the data.win file of a GameMaker 1.4 game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The writer builds synthetic data.win files for tests in other crates.
+test-writer = []
+
+[lints]
+workspace = true

@@ -1,0 +1,19 @@
+# The output of cargo. It is made from the source.
+/target/
+
+# Game files and the builds made from them. They belong to the user and
+# never go into the repository.
+/game/
+/out/
+*.win
+*.ogg
+*.utp
+
+# Operating system files.
+.DS_Store
+Thumbs.db
+
+# Editor and tool directories.
+.idea/
+.vscode/
+.claude/

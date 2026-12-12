@@ -1,0 +1,11 @@
+[package]
+name = "pocketale-analyze"
+description = "Measures the size of each category of a game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
