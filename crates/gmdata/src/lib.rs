@@ -9,6 +9,7 @@ pub mod audio;
 pub mod code;
 mod error;
 mod form;
+pub mod game;
 pub mod gen8;
 pub mod graphics;
 pub mod reader;
@@ -22,3 +23,4 @@ pub mod writer;
 
 pub use error::Error;
 pub use form::{Chunk, Form};
+pub use game::Game;
