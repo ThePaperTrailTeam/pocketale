@@ -1,7 +1,7 @@
 # pocketale design
 
-Date: 2026-12-12.
-Status: draft. The human approves it before work starts.
+Date: 2026-12-12. Changed 2026-12-13: music is note data (see Music).
+Status: approved.
 
 ## Intent
 
@@ -9,6 +9,8 @@ Undertale (the Windows Steam build) is about 155 MiB.
 pocketale makes a build of the same game that is smaller than
 10,485,760 bytes.
 The small build stays fully playable and faithful to the original.
+The music is the one exception: it plays as note data through a small
+synth, so it sounds retro and not the same as the original recording.
 
 pocketale is a tool.
 The user runs it on a copy of the game that the user owns.
@@ -85,11 +87,26 @@ These make the project a failure, even if the build runs.
 
 ### Music
 
-1. **Store each loop once, then encode it with Opus, mono (chosen).**
-2. Convert tracks to note data for a small synth.
-   A program cannot convert mixed audio to faithful notes.
-   Notes that we write by hand are a transcription of the music.
-   Not chosen.
+Phase 1 measured 142.7 minutes of music. Storing each loop once leaves
+7,753 s (see `docs/measurements.md`). That changed the choice.
+
+1. **Note data, played by a small synth (chosen on 2026-12-13).**
+   On the user's computer, a transcription model converts each track to
+   notes. The engine plays the notes with small instruments. A test on one
+   full track gave 695 notes in 3,248 bytes for 91 s. The human listened and
+   accepted the retro sound.
+   The transcription runs only on the user's computer. The repository holds
+   the tool and the model, never notes of a track.
+2. Opus, mono. At the bytes that are left for music, the bitrate is about
+   4 kbps. The human judged even 12 kbps too poor. Not chosen.
+3. A neural codec trained on the user's music. About 3 to 4 MB, and its
+   quality is unknown. Not chosen, but it stays a possible later step.
+4. Notes that we write by hand. That is a transcription of the music, and it
+   cannot go into the repository. Not chosen.
+
+A track that is not music with notes (ambience, noise, voices) uses Opus,
+mono, at a low bitrate. The shrinker decides for each track and prints the
+decision.
 
 ## Size budget
 
@@ -102,16 +119,14 @@ from there.
 | Engine binary, each OS   | 1.0 MiB  |
 | Graphics, fonts included | 3.0 MiB  |
 | Code, rooms, text        | 1.0 MiB  |
-| Sound effects            | 0.5 MiB  |
-| Music                    | 4.0 MiB  |
-| Margin                   | 0.5 MiB  |
+| Sound effects            | 2.5 MiB  |
+| Music, instruments included | 1.5 MiB |
+| Margin                   | 1.0 MiB  |
 
-The music budget sets the bitrate.
-The shrinker measures the total length of the stored loops.
-It then selects the highest Opus bitrate that fits.
-The lowest bitrate it accepts is 12 kbps.
-If the music does not fit at 12 kbps, the shrinker stops and prints the
-numbers. The human then decides.
+Note data for all music is about 275 KB, from the one-track test. The music
+budget also holds the instruments and the Opus tracks that are not notes.
+The sound effects take 32.6 MiB now, so they receive the bytes that music
+no longer needs.
 
 ## Repository
 
@@ -154,7 +169,6 @@ built from the `engine` crate. That binary is the one the size limit counts.
 - The last list is a hint only. GML can find an asset by a computed index.
   The shrinker does not remove an asset because of this list.
 - Phase 1 also measures the total length of the music loops.
-  This number decides the music bitrate.
 
 Tests build a small synthetic `data.win` inside each test, with a test
 writer in `gmdata`. No test reads game files.
@@ -188,12 +202,13 @@ The sections:
 - **Rooms.** Tiles and instances, sorted, with delta-coded positions.
 - **Objects.** Events, parents, sprites, masks, and flags.
 - **Sound effects.** Opus, mono, about 24 kbps.
-- **Music.** Opus, mono, at the bitrate that the budget sets.
-  Each track has a loop start and a loop end, in samples.
-  An intro that plays one time comes before the loop.
-  The shrinker stores identical tracks one time.
+- **Music.** For each track: note events (time, pitch, length, velocity,
+  instrument), delta-coded, then zstd. Each track has a loop start and a
+  loop end. The section also holds the instruments: small synth settings or
+  short wavetables. A track that is not notes is Opus, mono.
 
-One Opus decoder serves both sound sections.
+One Opus decoder serves the sound effects and the tracks that are not
+notes. The note synth is our own code.
 The first choice is libopus, built from C. Phase 1 looks for a pure Rust
 decoder. `docs/DECISIONS.md` records the result.
 
