@@ -1,0 +1,61 @@
+//! Runs the binary. Each test makes its own folder.
+
+// The helpers in this file run only in tests. A failed unwrap is a failed test.
+#![allow(clippy::unwrap_used)]
+
+use std::{fs, path::PathBuf, process::Command};
+
+fn temp_folder(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("pocketale-test-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+fn run(args: &[&str]) -> (bool, String, String) {
+    let out = Command::new(env!("CARGO_BIN_EXE_pocketale"))
+        .args(args)
+        .output()
+        .unwrap();
+    (
+        out.status.success(),
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn missing_data_win_names_path() {
+    let dir = temp_folder("missing");
+    let (ok, _, err) = run(&["analyze", dir.to_str().unwrap()]);
+    assert!(!ok);
+    assert!(err.contains("data.win"), "{err}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn analyzes_a_minimal_file() {
+    let dir = temp_folder("minimal");
+    // A FORM with one empty chunk.
+    let mut data = b"FORM".to_vec();
+    data.extend_from_slice(&8u32.to_le_bytes());
+    data.extend_from_slice(b"ZZZZ");
+    data.extend_from_slice(&0u32.to_le_bytes());
+    fs::write(dir.join("data.win"), &data).unwrap();
+    fs::write(dir.join("not_music.txt"), b"x").unwrap();
+    let (ok, out, err) = run(&["analyze", dir.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert!(out.contains("input: 16 B (16 bytes)"), "{out}");
+    assert!(out.contains("Ogg Vorbis tracks: 0"), "{out}");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn damaged_file_gives_an_error() {
+    let dir = temp_folder("damaged");
+    fs::write(dir.join("data.win"), b"NOTAFORM").unwrap();
+    let (ok, _, err) = run(&["analyze", dir.to_str().unwrap()]);
+    assert!(!ok);
+    assert!(err.contains("FORM"), "{err}");
+    let _ = fs::remove_dir_all(&dir);
+}
