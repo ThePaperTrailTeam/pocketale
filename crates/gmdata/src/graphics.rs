@@ -1,0 +1,175 @@
+//! SPRT, BGND and FONT: the assets that point at texture page items.
+//!
+//! SPRT layout (GameMaker 1.4): name pointer, `u32` width, `u32` height,
+//! four `i32` margins, `u32` transparent, smooth, preload, bounding box mode,
+//! separate masks, `i32` origin x, origin y, then a list of page item
+//! pointers (`u32` count and the pointers), then the collision masks.
+//! A count of -1 marks a special sprite of later GameMaker versions. The
+//! reader keeps the name of such a sprite but reads no frames.
+//!
+//! BGND layout (GameMaker 1.4): name pointer, `u32` transparent, smooth,
+//! preload, then the page item pointer.
+//!
+//! FONT layout: name pointer, display name pointer, `u32` size, `u32` bold,
+//! `u32` italic, `u16` first character, `u8` charset, `u8` antialiasing,
+//! `u32` last character, then the page item pointer.
+
+use crate::{Error, Form, reader::Reader};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sprite {
+    pub name: String,
+    pub width: u32,
+    pub height: u32,
+    /// The offsets of the page items, one for each frame.
+    pub frames: Vec<usize>,
+    /// True for a special sprite of later GameMaker versions.
+    pub special: bool,
+}
+
+/// A background or a font: an asset with one page item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SingleImage {
+    pub name: String,
+    /// The offset of the page item, if the asset has one.
+    pub page_item: Option<usize>,
+}
+
+pub fn read_sprites(form: &Form<'_>) -> Result<Vec<Sprite>, Error> {
+    let Some(chunk) = form.chunk(b"SPRT") else {
+        return Ok(Vec::new());
+    };
+    let r = Reader::new(form.data);
+    r.ptr_list(chunk.offset, "SPRT list")?
+        .into_iter()
+        .map(|at| {
+            let name = r.string_ptr(at, "SPRT name")?.to_owned();
+            let width = r.u32(at + 4, "SPRT width")?;
+            let height = r.u32(at + 8, "SPRT height")?;
+            let special = r.i32(at + 52, "SPRT frame count")? == -1;
+            let frames = if special {
+                Vec::new()
+            } else {
+                r.ptr_list(at + 52, "SPRT frames")?
+            };
+            Ok(Sprite {
+                name,
+                width,
+                height,
+                frames,
+                special,
+            })
+        })
+        .collect()
+}
+
+fn read_single(
+    form: &Form<'_>,
+    name: &[u8; 4],
+    page_item_at: usize,
+    what: &'static str,
+) -> Result<Vec<SingleImage>, Error> {
+    let Some(chunk) = form.chunk(name) else {
+        return Ok(Vec::new());
+    };
+    let r = Reader::new(form.data);
+    r.ptr_list(chunk.offset, what)?
+        .into_iter()
+        .map(|at| {
+            Ok(SingleImage {
+                name: r.string_ptr(at, what)?.to_owned(),
+                page_item: r.ptr(at + page_item_at, what)?,
+            })
+        })
+        .collect()
+}
+
+pub fn read_backgrounds(form: &Form<'_>) -> Result<Vec<SingleImage>, Error> {
+    read_single(form, b"BGND", 16, "BGND entry")
+}
+
+pub fn read_fonts(form: &Form<'_>) -> Result<Vec<SingleImage>, Error> {
+    read_single(form, b"FONT", 32, "FONT entry")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::tpag::tests::write_tpag;
+    use crate::writer::FormWriter;
+
+    #[test]
+    fn reads_sprite_frames_backgrounds_and_fonts() {
+        let mut w = FormWriter::new();
+        w.begin_chunk(b"STRG");
+        w.u32(0);
+        let spr = w.string("spr_dot");
+        let bg = w.string("bg_plain");
+        let fnt = w.string("fnt_small");
+        w.end_chunk();
+        let items = write_tpag(&mut w, &[(0, 0, 2, 2, 0), (2, 0, 2, 2, 0), (4, 0, 8, 8, 0)]);
+
+        w.begin_chunk(b"SPRT");
+        let slots = w.ptr_list(1);
+        let at = w.pos();
+        w.patch(slots[0], at);
+        w.u32(spr);
+        w.u32(2);
+        w.u32(2);
+        for _ in 0..11 {
+            w.u32(0);
+        }
+        w.u32(2);
+        w.u32(items[0]);
+        w.u32(items[1]);
+        w.u32(0); // no masks
+        w.end_chunk();
+
+        w.begin_chunk(b"BGND");
+        let slots = w.ptr_list(1);
+        let at = w.pos();
+        w.patch(slots[0], at);
+        w.u32(bg);
+        w.u32(0);
+        w.u32(0);
+        w.u32(0);
+        w.u32(items[2]);
+        w.end_chunk();
+
+        w.begin_chunk(b"FONT");
+        let slots = w.ptr_list(1);
+        let at = w.pos();
+        w.patch(slots[0], at);
+        w.u32(fnt);
+        w.u32(fnt);
+        for _ in 0..3 {
+            w.u32(0);
+        }
+        w.u16(32);
+        w.u8(0);
+        w.u8(0);
+        w.u32(127);
+        w.u32(items[2]);
+        w.end_chunk();
+
+        let data = w.finish();
+        let form = Form::parse(&data).unwrap();
+        let sprites = read_sprites(&form).unwrap();
+        assert_eq!(sprites.len(), 1);
+        assert_eq!(sprites[0].name, "spr_dot");
+        assert_eq!(sprites[0].frames, [items[0] as usize, items[1] as usize]);
+        assert!(!sprites[0].special);
+
+        let bgs = read_backgrounds(&form).unwrap();
+        assert_eq!(
+            bgs[0],
+            SingleImage {
+                name: "bg_plain".into(),
+                page_item: Some(items[2] as usize)
+            }
+        );
+        let fonts = read_fonts(&form).unwrap();
+        assert_eq!(fonts[0].name, "fnt_small");
+        assert_eq!(fonts[0].page_item, Some(items[2] as usize));
+    }
+}

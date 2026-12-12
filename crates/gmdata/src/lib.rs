@@ -9,6 +9,7 @@ pub mod audio;
 mod error;
 mod form;
 pub mod gen8;
+pub mod graphics;
 pub mod reader;
 pub mod strg;
 pub mod tpag;
