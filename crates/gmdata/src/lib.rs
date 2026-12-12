@@ -6,6 +6,7 @@
 //! the file.
 
 pub mod audio;
+pub mod code;
 mod error;
 mod form;
 pub mod gen8;
