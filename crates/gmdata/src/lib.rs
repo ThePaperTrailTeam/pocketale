@@ -10,6 +10,8 @@ mod form;
 pub mod gen8;
 pub mod reader;
 pub mod strg;
+pub mod tpag;
+pub mod txtr;
 
 #[cfg(any(test, feature = "test-writer"))]
 pub mod writer;
