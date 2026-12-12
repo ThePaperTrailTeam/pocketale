@@ -17,4 +17,98 @@ _Shrink your own copy of a game to a build that is smaller than 10 MiB, for Wind
 
 ---
 
-The rest of this README comes later.
+## Overview
+
+**pocketale** makes a small build of Undertale from the files of a copy
+that you own. The Windows Steam build is about 155 MiB. The goal is a build
+that is smaller than 10,485,760 bytes, plays from start to end, and looks
+the same as the original, pixel for pixel.
+
+pocketale is a tool, not a copy of the game. You run it on your own
+`data.win` and music files. This repository holds only our code. It never
+holds an image, a sound, a string, a script, or a piece of music from the
+game.
+
+## Status
+
+pocketale is at the start of the work. Phase 1 of 4 is built.
+
+| Phase | Part | State |
+|-------|------|-------|
+| 1 | Analyzer: reads `data.win` and the music, and prints a size report | Built. Tested on synthetic files only. |
+| 2 | Shrinker: writes the compact `game.utp` file | Not started |
+| 3 | Engine: runs `game.utp` on Windows, macOS, and Linux | Not started |
+| 4 | Verification: compares frames with the original and checks the size | Not started |
+
+## What it does
+
+`pocketale analyze` reads a game folder and prints:
+
+- the size of each category: textures, sound effects, music, code, rooms,
+  text, fonts, objects, sprite data, and other;
+- the 30 largest assets;
+- assets with the same content;
+- assets that no other entry refers to (a hint only, because the game code
+  can find an asset by an index that it computes);
+- the total length of the music, and the Opus bitrate at which all the
+  music fits the music budget.
+
+The sum of the categories is always equal to the size of the input.
+
+## Use
+
+```sh
+pocketale analyze "path/to/Undertale"
+```
+
+The folder must hold `data.win`. The tool reads each `.ogg` file in the same
+folder as music.
+
+## How it works
+
+The [design document](docs/superpowers/specs/2026-12-12-pocketale-design.md)
+gives the full plan. In short:
+
+- **Game logic.** The shrinker converts the GameMaker bytecode in your
+  `data.win` to a compact bytecode. A small VM in the engine runs it. The
+  engine holds our own copy of the GameMaker built-in functions. No game
+  logic goes into this repository.
+- **Graphics.** Lossless atlases with a palette for each atlas.
+- **Sound.** Opus, mono. Each music track is stored one time, with its loop
+  points. `budget.toml` sets the bytes for music, and the shrinker selects
+  the highest bitrate that fits, with a lower limit of 12 kbps.
+- **Window and input.** miniquad, which is pure Rust and small.
+
+The size limit counts the engine binary for one OS plus `game.utp`.
+
+## Build from source
+
+You need Rust 1.100.0. `rust-toolchain.toml` selects it.
+
+```sh
+cargo build --release
+cargo test --workspace
+```
+
+The tests build their own synthetic game files. No test needs the game.
+
+## Project layout
+
+| Path | What it holds |
+|------|---------------|
+| `crates/gmdata` | The reader of `data.win` and of Ogg Vorbis lengths. |
+| `crates/analyze` | The size report, the duplicates, and the assets with no reference. |
+| `crates/cli` | The `pocketale` command. |
+| `budget.toml` | The size budget of a build, in bytes. |
+| `scripts` | The script that draws the logo and the banner. |
+| `assets` | The logo, the banner, and the favicon. `scripts/make-banner.py` writes them. |
+| `docs/data-win.md` | The layouts of the `data.win` chunks that the reader uses. |
+| `docs/superpowers` | The design document and the plans. |
+
+## License
+
+pocketale is free software under the
+[GNU General Public License, version 3 or later](LICENSE).
+
+Undertale belongs to its creator. pocketale is not made by or approved by
+the creator of the game. You need your own copy of the game to use it.
