@@ -12,6 +12,7 @@ mod form;
 pub mod gen8;
 pub mod graphics;
 pub mod reader;
+pub mod room;
 pub mod strg;
 pub mod tpag;
 pub mod txtr;
