@@ -59,3 +59,15 @@ fn damaged_file_gives_an_error() {
     assert!(err.contains("FORM"), "{err}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn reads_game_ios_of_the_macos_build() {
+    let dir = temp_folder("ios");
+    let mut data = b"FORM".to_vec();
+    data.extend_from_slice(&0u32.to_le_bytes());
+    fs::write(dir.join("game.ios"), &data).unwrap();
+    let (ok, out, err) = run(&["analyze", dir.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    assert!(out.contains("input: 8 B (8 bytes)"), "{out}");
+    let _ = fs::remove_dir_all(&dir);
+}

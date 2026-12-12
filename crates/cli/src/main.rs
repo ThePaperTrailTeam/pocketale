@@ -28,7 +28,7 @@ enum Command {
     /// Prints the size of each category, the largest assets, duplicates,
     /// and assets that nothing refers to.
     Analyze {
-        /// The game folder, with data.win and the music files.
+        /// The game folder, with data.win (or game.ios, game.unx) and the music.
         folder: PathBuf,
     },
 }
@@ -71,8 +71,27 @@ fn read_music(folder: &Path) -> Result<Vec<(String, Vec<u8>)>, String> {
     Ok(music)
 }
 
+/// The names of the game data file: `data.win` on Windows, `game.ios` in the
+/// macOS build, `game.unx` on Linux. All three hold the same FORM format.
+const DATA_NAMES: [&str; 3] = ["data.win", "game.ios", "game.unx"];
+
+/// Finds the game data file in the folder.
+fn find_data(folder: &Path) -> Result<PathBuf, String> {
+    DATA_NAMES
+        .iter()
+        .map(|n| folder.join(n))
+        .find(|p| p.is_file())
+        .ok_or_else(|| {
+            format!(
+                "{} holds no game data file ({})",
+                folder.display(),
+                DATA_NAMES.join(", ")
+            )
+        })
+}
+
 fn analyze(folder: &Path) -> Result<(), String> {
-    let data_path = folder.join("data.win");
+    let data_path = find_data(folder)?;
     let data =
         fs::read(&data_path).map_err(|e| format!("cannot read {}: {e}", data_path.display()))?;
     let music = read_music(folder)?;
