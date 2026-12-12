@@ -46,11 +46,11 @@ pub fn read_sprites(form: &Form<'_>) -> Result<Vec<Sprite>, Error> {
             let name = r.string_ptr(at, "SPRT name")?.to_owned();
             let width = r.u32(at + 4, "SPRT width")?;
             let height = r.u32(at + 8, "SPRT height")?;
-            let special = r.i32(at + 52, "SPRT frame count")? == -1;
+            let special = r.i32(at + 56, "SPRT frame count")? == -1;
             let frames = if special {
                 Vec::new()
             } else {
-                r.ptr_list(at + 52, "SPRT frames")?
+                r.ptr_list(at + 56, "SPRT frames")?
             };
             Ok(Sprite {
                 name,
@@ -89,7 +89,7 @@ pub fn read_backgrounds(form: &Form<'_>) -> Result<Vec<SingleImage>, Error> {
 }
 
 pub fn read_fonts(form: &Form<'_>) -> Result<Vec<SingleImage>, Error> {
-    read_single(form, b"FONT", 32, "FONT entry")
+    read_single(form, b"FONT", 28, "FONT entry")
 }
 
 #[cfg(test)]
