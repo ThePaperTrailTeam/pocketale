@@ -204,8 +204,8 @@ The sections:
 - **Sound effects.** Opus, mono, about 24 kbps.
 - **Music.** For each track: note events (time, pitch, length, velocity,
   instrument), delta-coded, then zstd. Each track has a loop start and a
-  loop end. The section also holds the instruments: small synth settings or
-  short wavetables. A track that is not notes is Opus, mono.
+  loop end. One simple synth plays all tracks (see `docs/DECISIONS.md`). A
+  track that is not notes is Opus, mono.
 
 One Opus decoder serves the sound effects and the tracks that are not
 notes. The note synth is our own code.

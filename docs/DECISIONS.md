@@ -3,6 +3,16 @@
 Each entry gives the date, the decision, and the reason. The newest entry
 is first.
 
+## 2026-12-13: One simple synth for all music
+
+**Decision.** The engine plays all note data with one simple synth: a few
+harmonics and an envelope. This replaces the decision of fitted
+instruments below.
+
+**Reason.** A test fitted 4 instruments to one track from its own sound.
+The human heard no difference from the simple synth. Fitted instruments
+add work and bytes for no gain that a person can hear.
+
 ## 2026-12-13: The instruments are fitted to each track
 
 **Decision.** The shrinker builds the instruments of each track from the
