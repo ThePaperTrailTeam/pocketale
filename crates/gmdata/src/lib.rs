@@ -19,6 +19,7 @@ pub mod room;
 pub mod strg;
 pub mod tpag;
 pub mod txtr;
+pub mod world;
 
 #[cfg(any(test, feature = "test-writer"))]
 pub mod writer;
