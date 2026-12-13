@@ -980,3 +980,33 @@ fn room_persistent_keeps_the_instances_of_the_room() {
     g.step();
     assert_eq!(g.state.room.views[0].view[1], 55.0);
 }
+
+#[test]
+fn draw_getpixel_asks_the_screen_of_the_host_and_sees_the_frame_before() {
+    let mut g = game();
+    g.start();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let r = |v: f64| Value::Real(v);
+    // With no screen, every pixel is black.
+    let c = crate::builtins::call(&mut g, ctx, "draw_getpixel", &[r(1.0), r(2.0)])
+        .unwrap()
+        .unwrap();
+    assert_eq!(c, r(0.0));
+    g.screen = Some(Box::new(|g: &Game, x, y| {
+        (x + 10 * y) as u32 + g.last_draw.len() as u32 * 1000
+    }));
+    g.draw.push(DrawCmd::Clear {
+        colour: 0,
+        alpha: 1.0,
+    });
+    g.step();
+    let c = crate::builtins::call(&mut g, ctx, "draw_getpixel", &[r(1.0), r(2.0)])
+        .unwrap()
+        .unwrap();
+    // The frame before had one command, and the pixel is 21.
+    assert_eq!(c, r(1021.0));
+    assert!(g.screen.is_some(), "the screen goes back after the call");
+}

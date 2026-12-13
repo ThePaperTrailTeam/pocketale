@@ -64,6 +64,11 @@ pub struct Game {
     pub errors: Vec<String>,
     /// The draw commands of the current frame.
     pub draw: Vec<DrawCmd>,
+    /// The draw commands of the frame before, for `draw_getpixel`.
+    pub last_draw: Vec<DrawCmd>,
+    /// Reads a pixel of the frame before: (game, x, y) to a colour. The
+    /// host gives it; with no host the pixel is black.
+    pub screen: Option<Screen>,
     pub state: crate::state::State,
     /// The rooms that kept their instances when the game left them.
     pub saved_rooms: HashMap<usize, (Vec<Instance>, crate::roomstate::RoomState)>,
@@ -76,6 +81,9 @@ pub struct Game {
 }
 
 const MAX_ERRORS: usize = 200;
+
+/// A reader of the pixels of the frame before, as 0xBBGGRR.
+pub type Screen = Box<dyn FnMut(&Game, i32, i32) -> u32>;
 
 impl Game {
     pub fn new(data: GameData) -> Game {
@@ -91,6 +99,8 @@ impl Game {
             missing: BTreeMap::new(),
             errors: Vec::new(),
             draw: Vec::new(),
+            last_draw: Vec::new(),
+            screen: None,
             state: crate::state::State::new(),
             saved_rooms: HashMap::new(),
             ended: false,
@@ -290,9 +300,11 @@ impl Game {
     /// stay on the disk.
     fn restart_now(&mut self) {
         let files = std::mem::take(&mut self.state.files);
+        let screen = self.screen.take();
         let frame = self.frame;
         *self = Game::new(self.data.clone());
         self.state.files = files;
+        self.screen = screen;
         self.frame = frame;
         self.start();
     }
@@ -502,7 +514,7 @@ impl Game {
 
     /// Runs one frame in the order of GameMaker 1.4.
     pub fn step(&mut self) {
-        self.draw.clear();
+        self.last_draw = std::mem::take(&mut self.draw);
         self.state.audio.cmds.clear();
         // The previous position is the position at the start of the frame,
         // so a collision with a solid instance can undo all the moves of

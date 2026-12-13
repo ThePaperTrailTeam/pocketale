@@ -504,6 +504,15 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         | "sprite_delete"
         | "sprite_replace"
         | "sprite_collision_mask" => zero(),
+        "draw_getpixel" => (|| {
+            let (x, y) = (num(a, 0)? as i32, num(a, 1)? as i32);
+            let Some(mut screen) = g.screen.take() else {
+                return zero();
+            };
+            let c = screen(g, x, y);
+            g.screen = Some(screen);
+            real(c as f64)
+        })(),
         "game_restart" => {
             g.restart = true;
             zero()
