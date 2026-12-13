@@ -558,3 +558,51 @@ fn the_previous_position_is_the_position_at_the_start_of_the_frame() {
     assert_eq!(i.xprevious, 50.0);
     assert!(i.x >= 53.0);
 }
+
+/// A 4 by 4 sprite whose mask is the lower left triangle, with the origin
+/// at the top left.
+fn triangle_sprite() -> pocketale_gmdata::graphics::Sprite {
+    pocketale_gmdata::graphics::Sprite {
+        name: "spr_tri".into(),
+        width: 4,
+        height: 4,
+        margins: [0, 3, 3, 0],
+        bbox_mode: 0,
+        origin_x: 0,
+        origin_y: 0,
+        frames: vec![0],
+        special: false,
+        sep_masks: 0,
+        // Row y has the pixels 0..=y.
+        masks: vec![vec![0b1000_0000, 0b1100_0000, 0b1110_0000, 0b1111_0000]],
+    }
+}
+
+#[test]
+fn masks_decide_collisions_inside_the_bounding_boxes() {
+    let mut g = game();
+    g.data.sprites = vec![triangle_sprite()];
+    g.start();
+    let a = g.instances[0].id;
+    let b = g.create(0.0, 0.0, 0);
+    for (id, x, y) in [(a, 0.0, 0.0), (b, 3.0, -2.0)] {
+        let i = g.inst_mut(id).unwrap();
+        i.sprite_index = 0.0;
+        (i.x, i.y) = (x, y);
+    }
+    // The boxes overlap at x 3, y 0..=1. The triangle of a has pixel
+    // (3, 3) only in column 3, so the masks do not meet.
+    assert!(!crate::collide::instances(&g, a, b));
+    // Lower b, so its triangle meets the bottom row of a.
+    g.inst_mut(b).unwrap().y = 3.0;
+    assert!(crate::collide::instances(&g, a, b));
+    // A point in the empty corner of the triangle.
+    assert!(crate::collide::point(&g, a, 3.5, 0.5, false));
+    assert!(!crate::collide::point(&g, a, 3.5, 0.5, true));
+    assert!(crate::collide::point(&g, a, 0.5, 3.5, true));
+    // A scale of 2 makes the triangle 8 pixels wide.
+    g.inst_mut(a).unwrap().image_xscale = 2.0;
+    assert_eq!(crate::collide::bbox(&g, a), [0.0, 0.0, 7.0, 3.0]);
+    assert!(crate::collide::point(&g, a, 7.5, 3.5, true));
+    assert!(!crate::collide::point(&g, a, 7.5, 2.5, true));
+}

@@ -4,6 +4,7 @@
 
 pub mod audio;
 pub mod builtins;
+pub mod collide;
 pub mod data;
 pub mod draw;
 pub mod files;

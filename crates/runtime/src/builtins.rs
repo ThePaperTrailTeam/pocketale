@@ -42,26 +42,7 @@ fn chars(s: &str) -> Vec<char> {
     s.chars().collect()
 }
 
-/// The bounding box of an instance: left, top, right, bottom.
-pub fn bbox(g: &Game, id: i32) -> [f64; 4] {
-    let Some(i) = g.inst(id) else { return [0.0; 4] };
-    let spr = if i.mask_index >= 0.0 {
-        i.mask_index
-    } else {
-        i.sprite_index
-    };
-    let Some(s) = g.data.sprites.get(spr as usize).filter(|_| spr >= 0.0) else {
-        return [i.x, i.y, i.x, i.y];
-    };
-    let [ml, mr, mb, mt] = s.margins;
-    let (ox, oy) = (s.origin_x as f64, s.origin_y as f64);
-    let (sx, sy) = (i.image_xscale, i.image_yscale);
-    let x1 = i.x + (ml as f64 - ox) * sx;
-    let x2 = i.x + (mr as f64 + 1.0 - ox) * sx;
-    let y1 = i.y + (mt as f64 - oy) * sy;
-    let y2 = i.y + (mb as f64 + 1.0 - oy) * sy;
-    [x1.min(x2), y1.min(y2), x1.max(x2) - 1.0, y1.max(y2) - 1.0]
-}
+pub use crate::collide::bbox;
 
 /// Draws an instance with its own sprite, the default Draw event.
 pub fn draw_self(g: &mut Game, id: i32) {
@@ -83,16 +64,18 @@ pub fn draw_self(g: &mut Game, id: i32) {
     g.draw.push(cmd);
 }
 
-/// The instances that collide with a rectangle, by bounding box.
-fn in_rect(g: &Game, obj: i32, r: [f64; 4], notme: Option<i32>) -> Option<i32> {
+/// The first instance of `obj` that passes a collision test.
+fn first_hit(
+    g: &Game,
+    obj: i32,
+    notme: Option<i32>,
+    hit: impl Fn(&Game, i32) -> bool,
+) -> Option<i32> {
     use pocketale_vm::Host;
     g.instances_of(obj)
         .into_iter()
         .filter(|id| Some(*id) != notme)
-        .find(|id| {
-            let b = bbox(g, *id);
-            b[0] <= r[2] && b[2] >= r[0] && b[1] <= r[3] && b[3] >= r[1]
-        })
+        .find(|id| hit(g, *id))
 }
 
 fn ds_find(g: &Game, map: i32, key: &Value) -> Option<usize> {
@@ -446,36 +429,50 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
                 num(a, 0)?.max(num(a, 2)?),
                 num(a, 1)?.max(num(a, 3)?),
             ];
+            let precise = a.get(5).is_some_and(|v| v.truthy());
             let notme = a.get(6).is_some_and(|v| v.truthy()).then_some(ctx.self_id);
-            real(in_rect(g, int(a, 4)? as i32, r, notme).unwrap_or(NOONE) as f64)
+            let hit = first_hit(g, int(a, 4)? as i32, notme, |g, id| {
+                crate::collide::rect(g, id, r, precise)
+            });
+            real(hit.unwrap_or(NOONE) as f64)
         })(),
         "collision_point" | "instance_position" => (|| {
             let (x, y) = (num(a, 0)?, num(a, 1)?);
-            let notme = a.get(4).is_some_and(|v| v.truthy()).then_some(ctx.self_id);
-            real(in_rect(g, int(a, 2)? as i32, [x, y, x, y], notme).unwrap_or(NOONE) as f64)
+            // instance_position has no precise and notme arguments; it
+            // uses the mask.
+            let (precise, notme) = if name == "collision_point" {
+                (
+                    a.get(3).is_some_and(|v| v.truthy()),
+                    a.get(4).is_some_and(|v| v.truthy()).then_some(ctx.self_id),
+                )
+            } else {
+                (true, None)
+            };
+            let hit = first_hit(g, int(a, 2)? as i32, notme, |g, id| {
+                crate::collide::point(g, id, x, y, precise)
+            });
+            real(hit.unwrap_or(NOONE) as f64)
         })(),
         "collision_line" => (|| {
-            let r = [
-                num(a, 0)?.min(num(a, 2)?),
-                num(a, 1)?.min(num(a, 3)?),
-                num(a, 0)?.max(num(a, 2)?),
-                num(a, 1)?.max(num(a, 3)?),
-            ];
+            let p = [num(a, 0)?, num(a, 1)?, num(a, 2)?, num(a, 3)?];
+            let precise = a.get(5).is_some_and(|v| v.truthy());
             let notme = a.get(6).is_some_and(|v| v.truthy()).then_some(ctx.self_id);
-            real(in_rect(g, int(a, 4)? as i32, r, notme).unwrap_or(NOONE) as f64)
+            let hit = first_hit(g, int(a, 4)? as i32, notme, |g, id| {
+                crate::collide::line(g, id, p, precise)
+            });
+            real(hit.unwrap_or(NOONE) as f64)
         })(),
         "collision_circle" => (|| {
             let (x, y, rad) = (num(a, 0)?, num(a, 1)?, num(a, 2)?);
             let notme = a.get(5).is_some_and(|v| v.truthy()).then_some(ctx.self_id);
-            real(
-                in_rect(
-                    g,
-                    int(a, 3)? as i32,
-                    [x - rad, y - rad, x + rad, y + rad],
-                    notme,
-                )
-                .unwrap_or(NOONE) as f64,
-            )
+            let hit = first_hit(g, int(a, 3)? as i32, notme, |g, id| {
+                // The nearest point of the box to the centre.
+                let b = crate::collide::bbox(g, id);
+                let nx = x.clamp(b[0], b[2] + 1.0);
+                let ny = y.clamp(b[1], b[3] + 1.0);
+                (nx - x).hypot(ny - y) <= rad
+            });
+            real(hit.unwrap_or(NOONE) as f64)
         })(),
 
         // Assets.
