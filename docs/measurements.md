@@ -94,3 +94,26 @@ The atlases are 85.1 % full.
 189 images have more than 256 colours. They are 5 % of the pixels and 44 %
 of the graphics bytes. A filter "same as the pixel above" on the 8-bit
 indexes made them larger (3,958,489 bytes), so the shrinker does not use it.
+
+## Build with sound (2026-12-13)
+
+`pocketale verify out/build` on the same copy, with the macOS release
+engine:
+
+| Category        | Bytes     | Budget     |
+|-----------------|-----------|------------|
+| Engine          | 921,968   | 1,048,576  |
+| Graphics        | 5,756,204 | 5,898,240  |
+| Code, rooms, text and other chunks | 2,185,072 | 2,228,224 |
+| Sound effects   | 559,990   | 655,360    |
+| Music (notes)   | 176,553   | 262,144    |
+| **Total**       | **9,599,787** | **10,485,760** |
+
+- Sound effects: 231 AUDO entries (227 WAV, 4 Ogg Vorbis), 210 s in all.
+  Opus at 24 kbps, mono, 24 kHz.
+- Music: 212 tracks with 58,583 notes. The shrink step takes 54 s on 8
+  cores.
+- A run of each of the 336 rooms for 600 frames with key presses: no
+  missing built-in function, no failed run. 12 rooms log errors of the
+  game code when they start out of order, because the rooms before them
+  did not set their variables.

@@ -3,6 +3,51 @@
 Each entry gives the date, the decision, and the reason. The newest entry
 is first.
 
+## 2026-12-13: The CPU draws a frame for draw_getpixel
+
+**Decision.** The engine gives the runtime a screen: it draws the commands
+of the frame before on the CPU, one time for each frame that asks, and
+reads the pixel. The play command and the tests use the same renderer.
+
+**Reason.** The game reads screen pixels to make the dust of a monster.
+The GPU frame is not readable in a simple way on all three systems. The
+CPU renderer already exists for the play command, and it draws the same
+triangles as the window.
+
+## 2026-12-13: The shrinker knows the input by its hash
+
+**Decision.** The shrinker holds a list of the SHA-256 hashes of the tested
+versions of the data file. It refuses another file, unless the user adds
+`--force`. The list has one entry now: the GOG macOS `game.ios`.
+
+**Reason.** The design asks for it. Another version can have other chunk
+layouts, and a build from it can fail in ways that are hard to see. A hash
+is not content of the game.
+
+## 2026-12-13: Notes come from basic-pitch, run in pure Rust
+
+**Decision.** The shrinker runs the ICASSP 2022 model of basic-pitch 0.4.0
+with tract, a runtime for ONNX in pure Rust. The model file (230,444 bytes,
+Apache License 2.0) is in the repository. The note step is our own Rust
+version of the basic-pitch steps, with no pitch bends.
+
+**Reason.** The human heard and accepted notes from this model. tract gives
+the same activations as onnxruntime on a test window, with no native
+library to install. On one 91 s track the Rust step gives 694 notes, and
+the Python package gives 698. The small difference comes from the
+resampler.
+
+## 2026-12-13: Sound effects are Opus at 24 kbps, encoded in pure Rust
+
+**Decision.** The shrinker decodes each AUDO entry (WAV or Ogg Vorbis),
+mixes it to mono, resamples it to 24 kHz, and encodes it with opus-pure at
+24 kbps. The engine decodes with the same crate and plays the mix with
+tinyaudio.
+
+**Reason.** The sound effects are only 210 s long. At 24 kbps they take
+559,990 bytes, well inside their budget. opus-pure needs no C library, so
+the build is the same on the three systems.
+
 ## 2026-12-13: One simple synth for all music
 
 **Decision.** The engine plays all note data with one simple synth: a few
