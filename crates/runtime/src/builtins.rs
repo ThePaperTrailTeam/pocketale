@@ -721,6 +721,35 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             });
             zero()
         })(),
+        "draw_background_part" | "draw_background_part_ext" => (|| {
+            let ext = name == "draw_background_part_ext";
+            g.draw.push(DrawCmd::BackgroundPart {
+                background: int(a, 0)? as i32,
+                part: [num(a, 1)?, num(a, 2)?, num(a, 3)?, num(a, 4)?],
+                x: num(a, 5)?,
+                y: num(a, 6)?,
+                xscale: if ext { num(a, 7)? } else { 1.0 },
+                yscale: if ext { num(a, 8)? } else { 1.0 },
+                colour: if ext { int(a, 9)? as u32 } else { 0xFF_FFFF },
+                alpha: if ext { num(a, 10)? } else { 1.0 },
+            });
+            zero()
+        })(),
+        "draw_background_stretched" => (|| {
+            let b = int(a, 0)? as i32;
+            let [w, h] = g.data.background_size(b);
+            g.draw.push(DrawCmd::Background {
+                background: b,
+                x: num(a, 1)?,
+                y: num(a, 2)?,
+                xscale: if w > 0.0 { num(a, 3)? / w } else { 1.0 },
+                yscale: if h > 0.0 { num(a, 4)? / h } else { 1.0 },
+                alpha: 1.0,
+                colour: 0xFF_FFFF,
+                tiled: [false, false],
+            });
+            zero()
+        })(),
         "draw_background" => (|| {
             g.draw.push(DrawCmd::Background {
                 background: int(a, 0)? as i32,

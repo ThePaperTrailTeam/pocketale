@@ -860,3 +860,38 @@ fn written_and_deleted_files_are_marked_as_changed() {
     assert!(!g.state.files.contains_key("config.ini"));
     assert!(g.state.files_changed.contains("config.ini"));
 }
+
+#[test]
+fn background_parts_and_stretched_backgrounds_make_draw_commands() {
+    let mut g = game();
+    g.data.background_size = vec![[10.0, 20.0]];
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let r = |v: f64| Value::Real(v);
+    let part = [0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 2.0, 2.0, 255.0, 0.5].map(r);
+    crate::builtins::call(&mut g, ctx, "draw_background_part_ext", &part)
+        .unwrap()
+        .unwrap();
+    let stretch = [0.0, 1.0, 1.0, 30.0, 10.0].map(r);
+    crate::builtins::call(&mut g, ctx, "draw_background_stretched", &stretch)
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        g.draw[0],
+        DrawCmd::BackgroundPart {
+            part: [1.0, 2.0, 3.0, 4.0],
+            colour: 255,
+            ..
+        }
+    ));
+    assert!(matches!(
+        g.draw[1],
+        DrawCmd::Background {
+            xscale: 3.0,
+            yscale: 0.5,
+            ..
+        }
+    ));
+}
