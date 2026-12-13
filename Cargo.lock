@@ -1063,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "pocketale"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "clap",
  "png",
@@ -1080,7 +1080,7 @@ dependencies = [
 
 [[package]]
 name = "pocketale-analyze"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "png",
  "pocketale-gmdata",
@@ -1089,7 +1089,7 @@ dependencies = [
 
 [[package]]
 name = "pocketale-engine"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "miniquad",
  "pocketale-gmdata",
@@ -1101,11 +1101,11 @@ dependencies = [
 
 [[package]]
 name = "pocketale-gmdata"
-version = "0.1.0"
+version = "1.0.0"
 
 [[package]]
 name = "pocketale-pack"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "opus-pure",
  "ruzstd",
@@ -1114,7 +1114,7 @@ dependencies = [
 
 [[package]]
 name = "pocketale-runtime"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "pocketale-gmdata",
  "pocketale-vm",
@@ -1122,7 +1122,7 @@ dependencies = [
 
 [[package]]
 name = "pocketale-shrink"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "lewton",
  "opus-pure",
@@ -1135,7 +1135,7 @@ dependencies = [
 
 [[package]]
 name = "pocketale-vm"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "pocketale-gmdata",
 ]
