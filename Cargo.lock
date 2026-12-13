@@ -1073,6 +1073,7 @@ dependencies = [
  "pocketale-pack",
  "pocketale-runtime",
  "pocketale-shrink",
+ "pocketale-vm",
  "serde",
  "toml",
 ]

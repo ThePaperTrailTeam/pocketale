@@ -70,6 +70,17 @@ pub fn play(
     }
     println!();
     println!("instances: {}", game.instances.len());
+    if let Some(names) = std::env::var_os("POCKETALE_GLOBALS") {
+        let names = names.to_string_lossy().to_string();
+        for n in names.split(',') {
+            let id = game.data.program.vars.iter().find_map(|v| match v.slot {
+                pocketale_vm::program::Slot::Global(id) if &*v.name == n => Some(id),
+                _ => None,
+            });
+            let v = id.and_then(|id| game.globals.get(&id));
+            println!("global.{n} = {v:?}");
+        }
+    }
     if std::env::var_os("POCKETALE_INSTANCES").is_some() {
         for i in game.instances.iter().filter(|i| i.alive) {
             let name = game
