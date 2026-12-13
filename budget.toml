@@ -1,18 +1,20 @@
 # The size budget of one build, in bytes. The limit is the sum of the engine
-# binary for one OS and game.utp. Phase 1 measures the real sizes, and these
-# values change then.
+# binary for one OS and game.utp. The categories come from the sizes that
+# `pocketale verify` measured on 2026-12-13. Only the limit is a gate.
 
 limit = 10_485_760
 
 [categories]
 engine = 1_048_576
-graphics = 3_145_728
-code_rooms_text = 1_048_576
-sound_effects = 2_621_440
-# Note data, the instruments, and the Opus tracks that are not notes.
-music = 1_572_864
-margin = 1_048_576
+graphics = 5_898_240
+# Text, code, rooms, objects and the other chunks of the data file.
+code_rooms_text = 2_228_224
+sound_effects = 655_360
+# The notes of the music. The engine plays them with one simple synth.
+music = 262_144
+margin = 393_216
 
 [music]
-# The lowest Opus bitrate for a track that is not notes, in bits each second.
+# The lowest Opus bitrate that the analyzer reports for music as audio, in
+# bits each second. The build stores music as notes.
 min_bitrate = 12_000
