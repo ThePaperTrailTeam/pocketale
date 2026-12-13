@@ -8,7 +8,7 @@ use pocketale_vm::{
     decode::{BinOp, Decoded, Instr, Type, VarKind, VarRef},
 };
 
-use crate::{Game, GameData, game::ev};
+use crate::{Game, GameData, draw::DrawCmd, game::ev};
 
 fn code(name: &str, instrs: Vec<Instr>) -> Code {
     let n = instrs.len();
@@ -347,4 +347,42 @@ fn a_destroyed_instance_keeps_its_variables_until_the_frame_ends() {
         crate::vars::get(&mut g, id, "x", None).is_err(),
         "the frame end removes it"
     );
+}
+
+#[test]
+fn the_room_colour_comes_first_and_tiles_follow_their_depth() {
+    use pocketale_gmdata::world::Tile;
+    let mut g = game();
+    let tile = |depth: i32, x: i32| Tile {
+        x,
+        y: 0,
+        background: 0,
+        src: [0, 0],
+        size: [8, 8],
+        depth,
+        id: 0,
+        scale: [1.0, 1.0],
+        color: 0xFFFF_FFFF,
+    };
+    g.data.rooms[0].draw_background_color = true;
+    g.data.rooms[0].background_color = 0x00_0080;
+    g.data.rooms[0].tiles = vec![tile(-5, 1), tile(10, 2)];
+    g.start();
+    g.step();
+    assert_eq!(
+        g.draw[0],
+        DrawCmd::Clear {
+            colour: 0x80,
+            alpha: 1.0
+        }
+    );
+    let xs: Vec<f64> = g
+        .draw
+        .iter()
+        .filter_map(|c| match c {
+            DrawCmd::BackgroundPart { x, .. } => Some(*x),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(xs, [2.0, 1.0], "the tile with the larger depth draws first");
 }

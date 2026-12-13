@@ -423,21 +423,88 @@ impl Game {
         }
     }
 
+    /// The draw commands of the room itself: the colour, then the
+    /// backgrounds that are behind (`foreground` false) or in front.
+    fn room_backgrounds(&self, foreground: bool) -> Vec<DrawCmd> {
+        let Some(room) = self.data.rooms.get(self.room) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        if !foreground && room.draw_background_color {
+            out.push(DrawCmd::Clear {
+                colour: room.background_color & 0xFF_FFFF,
+                alpha: 1.0,
+            });
+        }
+        for bg in room
+            .backgrounds
+            .iter()
+            .filter(|b| b.enabled && b.foreground == foreground && b.background >= 0)
+        {
+            out.push(DrawCmd::Background {
+                background: bg.background,
+                x: bg.x as f64,
+                y: bg.y as f64,
+                xscale: 1.0,
+                yscale: 1.0,
+                alpha: 1.0,
+            });
+        }
+        out
+    }
+
     fn draw_frame(&mut self) {
-        let mut ids: Vec<(f64, usize, i32)> = self
+        enum Slot {
+            Cmd(DrawCmd),
+            Inst(i32),
+        }
+        let back = self.room_backgrounds(false);
+        self.draw.extend(back);
+        // (depth, order, what). Tiles come before instances of the same depth.
+        let mut slots: Vec<(f64, usize, Slot)> = Vec::new();
+        if let Some(room) = self.data.rooms.get(self.room) {
+            for (n, tile) in room.tiles.iter().enumerate() {
+                let cmd = DrawCmd::BackgroundPart {
+                    background: tile.background,
+                    part: [
+                        tile.src[0] as f64,
+                        tile.src[1] as f64,
+                        tile.size[0] as f64,
+                        tile.size[1] as f64,
+                    ],
+                    x: tile.x as f64,
+                    y: tile.y as f64,
+                    xscale: tile.scale[0] as f64,
+                    yscale: tile.scale[1] as f64,
+                    colour: tile.color & 0xFF_FFFF,
+                    alpha: (tile.color >> 24) as f64 / 255.0,
+                };
+                slots.push((tile.depth as f64, n, Slot::Cmd(cmd)));
+            }
+        }
+        let base = slots.len();
+        for (n, i) in self
             .instances
             .iter()
             .enumerate()
             .filter(|(_, i)| i.alive && i.active && i.visible)
-            .map(|(n, i)| (i.depth, n, i.id))
-            .collect();
-        // A larger depth draws first. Equal depths keep creation order.
-        ids.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
-        for (_, _, id) in ids {
-            if !self.perform(id, ev::DRAW, ev::DRAW_NORMAL, id) {
-                crate::builtins::draw_self(self, id);
+        {
+            slots.push((i.depth, base + n, Slot::Inst(i.id)));
+        }
+        // A larger depth draws first. Equal depths keep their order.
+        slots.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        for (_, _, slot) in slots {
+            match slot {
+                Slot::Cmd(c) => self.draw.push(c),
+                Slot::Inst(id) => {
+                    if !self.perform(id, ev::DRAW, ev::DRAW_NORMAL, id) {
+                        crate::builtins::draw_self(self, id);
+                    }
+                }
             }
         }
+        let front = self.room_backgrounds(true);
+        self.draw.extend(front);
         let ids: Vec<i32> = self
             .instances
             .iter()
