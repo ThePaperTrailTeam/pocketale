@@ -318,6 +318,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "384b8ab6d37215f3c5301a95a4accb5d64aa607f1fcb26a11b5303878451b4fe"
 
 [[package]]
+name = "opus-pure"
+version = "0.2.6"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5698f600b1e6ade6b0122e8de6f94c30cb2d15cd74df2e0e34ebaeca3c6ba7f7"
+
+[[package]]
 name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -376,6 +382,7 @@ version = "0.1.0"
 name = "pocketale-pack"
 version = "0.1.0"
 dependencies = [
+ "opus-pure",
  "ruzstd",
  "zstd",
 ]

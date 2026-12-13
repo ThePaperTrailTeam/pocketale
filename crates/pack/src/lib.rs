@@ -14,6 +14,7 @@
 //! `u32` packed length, `u32` unpacked length.
 
 pub mod graphics;
+pub mod sound;
 
 use std::{fmt, io::Read};
 
