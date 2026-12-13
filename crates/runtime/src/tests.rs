@@ -322,3 +322,11 @@ fn surface_size_is_the_window_size() {
     .unwrap();
     assert_eq!(e, Value::Real(0.0));
 }
+
+#[test]
+fn a_room_with_no_views_gives_views_of_the_room_size() {
+    let mut g = game();
+    g.start();
+    assert_eq!(g.state.view[0], [0.0, 0.0, 320.0, 240.0]);
+    assert!(!g.state.view_enabled);
+}

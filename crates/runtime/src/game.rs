@@ -212,6 +212,7 @@ impl Game {
             self.log_error(format!("room {room} does not exist"));
             return;
         };
+        self.load_views(&data);
         let restored = if data.persistent {
             self.saved_rooms.remove(&room)
         } else {
@@ -264,6 +265,26 @@ impl Game {
             self.perform_all(ev::OTHER, ev::OTHER_GAME_START);
         }
         self.perform_all(ev::OTHER, ev::OTHER_ROOM_START);
+    }
+
+    /// Copies the views of a room into the view state. A room stores all 8
+    /// views, also when it does not use them. Bit 1 of the room flags turns
+    /// views on.
+    fn load_views(&mut self, data: &pocketale_gmdata::world::RoomData) {
+        self.state.view_enabled = data.flags & 1 != 0;
+        for k in 0..8 {
+            match data.views.get(k) {
+                Some(v) => {
+                    let r = v.view.map(f64::from);
+                    self.state.view[k] = r;
+                    self.state.view_visible[k] = v.enabled;
+                }
+                None => {
+                    self.state.view[k] = [0.0, 0.0, data.width as f64, data.height as f64];
+                    self.state.view_visible[k] = false;
+                }
+            }
+        }
     }
 
     /// Leaves the current room for `next`.
