@@ -3,6 +3,7 @@
 
 pub mod decode;
 pub mod interp;
+pub mod load;
 pub mod program;
 pub mod value;
 
