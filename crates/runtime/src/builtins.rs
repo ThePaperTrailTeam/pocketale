@@ -436,6 +436,10 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             l.shift[1] += dy;
             zero()
         })(),
+        "game_restart" => {
+            g.restart = true;
+            zero()
+        }
         "move_snap" => (|| {
             let (h, v) = (num(a, 0)?, num(a, 1)?);
             if let Some(i) = g.inst_mut(ctx.self_id) {

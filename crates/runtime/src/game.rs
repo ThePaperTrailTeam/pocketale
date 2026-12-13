@@ -66,6 +66,8 @@ pub struct Game {
     /// The rooms that kept their instances when the game left them.
     pub saved_rooms: HashMap<usize, Vec<Instance>>,
     pub ended: bool,
+    /// The game asked to start again at the end of the frame.
+    pub restart: bool,
     /// The running events: (object that owns the code, event type,
     /// subtype). `event_inherited` reads the top.
     pub event_stack: Vec<(i32, usize, u32)>,
@@ -90,6 +92,7 @@ impl Game {
             state: crate::state::State::new(),
             saved_rooms: HashMap::new(),
             ended: false,
+            restart: false,
             event_stack: Vec::new(),
         }
     }
@@ -276,6 +279,17 @@ impl Game {
             self.perform_all(ev::OTHER, ev::OTHER_GAME_START);
         }
         self.perform_all(ev::OTHER, ev::OTHER_ROOM_START);
+    }
+
+    /// Starts the game again. The files that the game wrote stay, as they
+    /// stay on the disk.
+    fn restart_now(&mut self) {
+        let files = std::mem::take(&mut self.state.files);
+        let frame = self.frame;
+        *self = Game::new(self.data.clone());
+        self.state.files = files;
+        self.frame = frame;
+        self.start();
     }
 
     /// Moves each view that follows an object, so the first instance of the
@@ -466,6 +480,10 @@ impl Game {
         self.keys.pressed.clear();
         self.keys.released.clear();
         self.frame += 1;
+        if self.restart {
+            self.restart_now();
+            return;
+        }
         if let Some(next) = self.pending_room.take() {
             self.change_room(next);
         }

@@ -760,3 +760,27 @@ fn tile_layers_hide_show_and_shift_the_tiles_of_one_depth() {
     g.step();
     assert_eq!(tile_x(&g), None);
 }
+
+#[test]
+fn game_restart_starts_again_and_keeps_the_files() {
+    let mut g = game();
+    g.start();
+    g.pending_room = Some(1);
+    g.step();
+    assert_eq!(g.room, 1);
+    g.state.files.insert("file0".into(), "saved".into());
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    crate::builtins::call(&mut g, ctx, "game_restart", &[])
+        .unwrap()
+        .unwrap();
+    g.step();
+    assert_eq!(g.room, 0);
+    assert!(!g.restart);
+    assert_eq!(
+        g.state.files.get("file0").map(String::as_str),
+        Some("saved")
+    );
+}
