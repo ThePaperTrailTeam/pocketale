@@ -15,7 +15,9 @@
 //! - `u16` atlas count, then for each atlas: `u16` width, `u16` height,
 //!   `u8` bits for each pixel (1, 2, 4, 8 or 32), `u16` palette length,
 //!   the palette as RGBA bytes, `u32` data length, and the data. Each row
-//!   of indexes starts on a byte boundary.
+//!   of indexes starts on a byte boundary. The data of a 32-bit atlas is
+//!   filtered with the Paeth predictor of PNG, for each channel, because
+//!   zstd compresses the differences better than the colours.
 //! - `u32` item count, then for each item: `u32` page item offset in the
 //!   game data file, `u16` atlas, `u16` x, y, width, height, and the
 //!   `u16` target x, target y, target width, target height, bounding width,
@@ -423,8 +425,13 @@ impl Graphics {
             for c in &a.palette {
                 out.extend_from_slice(c);
             }
-            out.extend_from_slice(&(a.data.len() as u32).to_le_bytes());
-            out.extend_from_slice(&a.data);
+            let data = if a.bits == 32 {
+                paeth_filter(&a.data, a.width as usize)
+            } else {
+                a.data.clone()
+            };
+            out.extend_from_slice(&(data.len() as u32).to_le_bytes());
+            out.extend_from_slice(&data);
         }
         out.extend_from_slice(&(self.items.len() as u32).to_le_bytes());
         for it in &self.items {
@@ -461,7 +468,13 @@ impl Graphics {
                 .map(|c| [c[0], c[1], c[2], c[3]])
                 .collect();
             let len = u32::from_le_bytes(take(4)?.try_into().ok()?) as usize;
-            let data = take(len)?.to_vec();
+            let mut data = take(len)?.to_vec();
+            if bits == 32 {
+                if data.len() != width as usize * height as usize * 4 {
+                    return None;
+                }
+                paeth_unfilter(&mut data, width as usize);
+            }
             atlases.push(Atlas {
                 width,
                 height,
@@ -496,6 +509,46 @@ impl Graphics {
             });
         }
         Some(Graphics { atlases, items })
+    }
+}
+
+fn paeth(a: u8, b: u8, c: u8) -> u8 {
+    let (a16, b16, c16) = (a as i16, b as i16, c as i16);
+    let p = a16 + b16 - c16;
+    let (pa, pb, pc) = ((p - a16).abs(), (p - b16).abs(), (p - c16).abs());
+    if pa <= pb && pa <= pc {
+        a
+    } else if pb <= pc {
+        b
+    } else {
+        c
+    }
+}
+
+/// The neighbours of byte `i` of an RGBA image of width `w`: left, up and
+/// up-left, in the same channel. A neighbour outside the image is zero.
+fn neighbours(d: &[u8], w: usize, i: usize) -> (u8, u8, u8) {
+    let row = w * 4;
+    let x = (i % row) / 4;
+    let left = if x > 0 { d[i - 4] } else { 0 };
+    let up = if i >= row { d[i - row] } else { 0 };
+    let up_left = if x > 0 && i >= row { d[i - row - 4] } else { 0 };
+    (left, up, up_left)
+}
+
+fn paeth_filter(d: &[u8], w: usize) -> Vec<u8> {
+    (0..d.len())
+        .map(|i| {
+            let (a, b, c) = neighbours(d, w, i);
+            d[i].wrapping_sub(paeth(a, b, c))
+        })
+        .collect()
+}
+
+fn paeth_unfilter(d: &mut [u8], w: usize) {
+    for i in 0..d.len() {
+        let (a, b, c) = neighbours(d, w, i);
+        d[i] = d[i].wrapping_add(paeth(a, b, c));
     }
 }
 
@@ -605,6 +658,29 @@ mod tests {
             pixels: vec![0; (MAX_SIZE as usize + 1) * 4],
         };
         assert!(matches!(pack_images(&[img]), Err(Error::TooLarge { .. })));
+    }
+
+    #[test]
+    fn paeth_filter_round_trip() {
+        let img = image(9, 7, |x, y| {
+            [(x * 31) as u8, (y * 17) as u8, (x * y) as u8, 200]
+        });
+        let f = paeth_filter(&img.pixels, 9);
+        assert_ne!(f, img.pixels);
+        let mut d = f;
+        paeth_unfilter(&mut d, 9);
+        assert_eq!(d, img.pixels);
+    }
+
+    #[test]
+    fn direct_atlas_survives_encode_and_decode() {
+        let img = image(20, 20, |x, y| [x as u8, y as u8, 3, 255]);
+        let (atlases, _) = pack_images(std::slice::from_ref(&img)).unwrap();
+        let g = Graphics {
+            atlases,
+            items: Vec::new(),
+        };
+        assert_eq!(Graphics::decode(&g.encode()).unwrap(), g);
     }
 
     #[test]
