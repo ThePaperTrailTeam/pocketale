@@ -70,6 +70,9 @@ enum Command {
         /// Write a frame each EVERY frames. 0 writes only the last frame.
         #[arg(long, default_value_t = 0)]
         every: u64,
+        /// Go to this room after the first frame, to check one room.
+        #[arg(long)]
+        room: Option<usize>,
     },
 }
 
@@ -89,7 +92,8 @@ fn main() -> ExitCode {
             keys,
             shots,
             every,
-        } => play::play(&file, frames, &keys, shots.as_deref(), every),
+            room,
+        } => play::play(&file, frames, &keys, shots.as_deref(), every, room),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

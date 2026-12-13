@@ -17,6 +17,7 @@ pub fn play(
     script: &str,
     shots: Option<&Path>,
     every: u64,
+    goto: Option<usize>,
 ) -> Result<(), String> {
     let script = match script.strip_prefix('@') {
         Some(path) => fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?,
@@ -48,6 +49,11 @@ pub fn play(
         if game.ended {
             println!("frame {f}: the game ended");
             break;
+        }
+        if f == 1
+            && let Some(r) = goto
+        {
+            game.pending_room = Some(r);
         }
         game.step();
         if game.room != room {
