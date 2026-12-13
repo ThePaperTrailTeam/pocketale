@@ -10,7 +10,7 @@ use pocketale_gmdata::{
 };
 use pocketale_vm::{Program, load::LoadError};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct GameData {
     pub program: Rc<Program>,
     pub objects: Vec<Object>,
