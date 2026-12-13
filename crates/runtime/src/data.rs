@@ -48,6 +48,28 @@ impl GameData {
             .and_then(|&c| usize::try_from(c).ok())
     }
 
+    /// The objects that `object` has a collision event with, its own first,
+    /// then those of its parents that it does not override.
+    pub fn collision_targets(&self, object: i32) -> Vec<u32> {
+        let mut out: Vec<u32> = Vec::new();
+        let mut o = object;
+        for _ in 0..64 {
+            let Some(obj) = usize::try_from(o).ok().and_then(|i| self.objects.get(i)) else {
+                break;
+            };
+            for e in obj.events.get(4).into_iter().flatten() {
+                if !out.contains(&e.subtype) {
+                    out.push(e.subtype);
+                }
+            }
+            if obj.parent < 0 {
+                break;
+            }
+            o = obj.parent;
+        }
+        out
+    }
+
     /// True if `object` is `ancestor` or a child of it.
     pub fn is_a(&self, object: i32, ancestor: i32) -> bool {
         let mut o = object;

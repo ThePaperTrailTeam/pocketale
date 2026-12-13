@@ -447,6 +447,7 @@ impl Game {
         self.perform_all(ev::STEP, ev::STEP_NORMAL);
         self.move_instances();
         self.scroll_backgrounds();
+        self.collision_events();
         self.perform_all(ev::STEP, ev::STEP_END);
         self.follow_views();
         self.draw_frame();
@@ -498,6 +499,59 @@ impl Game {
             });
         }
         out
+    }
+
+    /// Runs the collision events. When one of the two instances is solid,
+    /// the instance goes back to its place at the start of the frame before
+    /// its event, then moves by its speed again if that place is free.
+    fn collision_events(&mut self) {
+        use pocketale_vm::Host;
+        let ids: Vec<i32> = self
+            .instances
+            .iter()
+            .filter(|i| i.alive && i.active)
+            .map(|i| i.id)
+            .collect();
+        for a in ids {
+            let Some(object) = self.inst(a).filter(|i| i.alive).map(|i| i.object) else {
+                continue;
+            };
+            for target in self.data.collision_targets(object) {
+                for o in self.instances_of(target as i32) {
+                    let alive = |g: &Game, id| g.inst(id).is_some_and(|i| i.alive);
+                    if o == a || !alive(self, o) {
+                        continue;
+                    }
+                    if !alive(self, a) {
+                        break;
+                    }
+                    if !crate::collide::instances(self, a, o) {
+                        continue;
+                    }
+                    let solid = self.inst(a).is_some_and(|i| i.solid)
+                        || self.inst(o).is_some_and(|i| i.solid);
+                    if solid && let Some(i) = self.inst_mut(a) {
+                        i.x = i.xprevious;
+                        i.y = i.yprevious;
+                    }
+                    self.perform(a, ev::COLLISION, target, o);
+                    if solid {
+                        let back = self.inst(a).map(|i| (i.x, i.y));
+                        if let Some(i) = self.inst_mut(a) {
+                            i.x += i.hspeed;
+                            i.y += i.vspeed;
+                        }
+                        if alive(self, o)
+                            && crate::collide::instances(self, a, o)
+                            && let (Some((x, y)), Some(i)) = (back, self.inst_mut(a))
+                        {
+                            i.x = x;
+                            i.y = y;
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// Moves the backgrounds by their speed.

@@ -606,3 +606,27 @@ fn masks_decide_collisions_inside_the_bounding_boxes() {
     assert!(crate::collide::point(&g, a, 7.5, 3.5, true));
     assert!(!crate::collide::point(&g, a, 7.5, 2.5, true));
 }
+
+#[test]
+fn a_collision_event_runs_and_a_solid_other_puts_the_instance_back() {
+    let mut g = game();
+    // obj_a gets a collision event with obj_b that adds 1 to hits.
+    g.data.objects[0].events[ev::COLLISION] = vec![Event {
+        subtype: 1,
+        codes: vec![1],
+    }];
+    g.start();
+    let a = 100_001;
+    let b = g.create(10.0, 20.0, 1);
+    g.step();
+    // Both moved 1 to the right in their step events and still meet.
+    assert_eq!(hits(&g, a), Some(Value::Real(1.0)));
+    assert_eq!(g.inst(a).unwrap().x, 11.0);
+    // Now b is solid: a goes back to its place at the start of the frame.
+    g.inst_mut(b).unwrap().solid = true;
+    g.step();
+    // The alarm of the create event also adds 1 in this frame.
+    assert_eq!(hits(&g, a), Some(Value::Real(3.0)));
+    assert_eq!(g.inst(a).unwrap().x, 11.0);
+    assert_eq!(g.inst(b).unwrap().x, 12.0);
+}
