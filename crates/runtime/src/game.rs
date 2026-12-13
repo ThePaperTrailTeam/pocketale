@@ -108,6 +108,17 @@ impl Game {
         self.instances.iter().find(|i| i.id == id && i.alive)
     }
 
+    /// An instance that can be destroyed but is not removed yet. GameMaker
+    /// removes destroyed instances at the end of the frame. Until then, code
+    /// can still read and write their variables.
+    pub fn inst_any(&self, id: i32) -> Option<&Instance> {
+        self.instances.iter().find(|i| i.id == id)
+    }
+
+    pub fn inst_any_mut(&mut self, id: i32) -> Option<&mut Instance> {
+        self.instances.iter_mut().find(|i| i.id == id)
+    }
+
     pub fn inst_mut(&mut self, id: i32) -> Option<&mut Instance> {
         self.instances.iter_mut().find(|i| i.id == id && i.alive)
     }
