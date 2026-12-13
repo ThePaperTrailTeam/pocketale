@@ -193,10 +193,12 @@ impl EventHandler for Stage {
     }
 
     fn draw(&mut self) {
+        let data = &self.loaded.data;
         let assets = Assets::new(
             &self.loaded.graphics,
-            &self.loaded.data.sprites,
-            &self.loaded.data.backgrounds,
+            &data.sprites,
+            &data.backgrounds,
+            &data.fonts,
         );
         let view = self.view();
         let mut b = Builder::default();

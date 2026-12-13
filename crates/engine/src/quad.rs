@@ -4,9 +4,9 @@
 
 use std::collections::HashMap;
 
-use pocketale_gmdata::graphics::{SingleImage, Sprite};
+use pocketale_gmdata::graphics::{Font, SingleImage, Sprite};
 use pocketale_pack::graphics::{Graphics, Item};
-use pocketale_runtime::draw::DrawCmd;
+use pocketale_runtime::{draw::DrawCmd, text};
 
 pub const WIDTH: f32 = 640.0;
 pub const HEIGHT: f32 = 480.0;
@@ -70,6 +70,7 @@ pub struct Assets<'a> {
     pub graphics: &'a Graphics,
     pub sprites: &'a [Sprite],
     pub backgrounds: &'a [SingleImage],
+    pub fonts: &'a [Font],
     /// The index of each item in `graphics.items` by its page item offset.
     pub items: HashMap<u32, usize>,
 }
@@ -79,6 +80,7 @@ impl<'a> Assets<'a> {
         graphics: &'a Graphics,
         sprites: &'a [Sprite],
         backgrounds: &'a [SingleImage],
+        fonts: &'a [Font],
     ) -> Assets<'a> {
         let items = graphics
             .items
@@ -90,6 +92,7 @@ impl<'a> Assets<'a> {
             graphics,
             sprites,
             backgrounds,
+            fonts,
             items,
         }
     }
@@ -396,7 +399,73 @@ impl Builder {
                 let c = [[0.0, 0.0], [WIDTH, 0.0], [WIDTH, HEIGHT], [0.0, HEIGHT]];
                 self.quad(None, c, [[0.0; 2]; 4], rgba(*colour, *alpha));
             }
-            DrawCmd::Text { .. } => self.skipped += 1,
+            DrawCmd::Text {
+                font,
+                x,
+                y,
+                text: s,
+                xscale,
+                yscale,
+                angle,
+                colour,
+                alpha,
+                halign,
+                valign,
+            } => {
+                let font = usize::try_from(*font)
+                    .ok()
+                    .and_then(|f| assets.fonts.get(f));
+                let Some((font, item)) = font.and_then(|f| Some((f, assets.item(f.page_item?)?)))
+                else {
+                    self.skipped += 1;
+                    return;
+                };
+                let lines = text::lines(s);
+                let lh = text::line_height(font) as f32;
+                let (sx, sy) = (
+                    *xscale as f32 * font.scale[0],
+                    *yscale as f32 * font.scale[1],
+                );
+                let pivot = [*x as f32, *y as f32];
+                let total = lh * lines.len() as f32;
+                let top = match valign {
+                    1 => -total / 2.0,
+                    2 => -total,
+                    _ => 0.0,
+                };
+                let col = rgba(*colour, *alpha);
+                for (n, line) in lines.iter().enumerate() {
+                    let w = text::line_width(font, line) as f32;
+                    let mut pen = match halign {
+                        1 => -w / 2.0,
+                        2 => -w,
+                        _ => 0.0,
+                    };
+                    let line_y = top + n as f32 * lh;
+                    for c in line.chars() {
+                        let Some(g) = text::glyph(font, c) else {
+                            continue;
+                        };
+                        let part = [g.x as f32, g.y as f32, g.w as f32, g.h as f32];
+                        let at = [
+                            pivot[0] + (pen + g.offset as f32) * sx,
+                            pivot[1] + line_y * sy,
+                        ];
+                        self.item_part(
+                            assets,
+                            view,
+                            item,
+                            part,
+                            at,
+                            [sx, sy],
+                            *angle as f32,
+                            pivot,
+                            col,
+                        );
+                        pen += g.shift as f32;
+                    }
+                }
+            }
         }
     }
 }
@@ -473,7 +542,7 @@ mod tests {
     fn a_sprite_lands_at_its_position_minus_the_origin_plus_the_crop() {
         let g = graphics();
         let sprites = [sprite((3, 3))];
-        let assets = Assets::new(&g, &sprites, &[]);
+        let assets = Assets::new(&g, &sprites, &[], &[]);
         let mut b = Builder::default();
         b.add(
             &assets,
@@ -493,7 +562,7 @@ mod tests {
     fn the_view_scales_room_points_to_the_window() {
         let g = graphics();
         let sprites = [sprite((0, 0))];
-        let assets = Assets::new(&g, &sprites, &[]);
+        let assets = Assets::new(&g, &sprites, &[], &[]);
         let mut b = Builder::default();
         let view = ViewMap::of_view([100.0, 50.0, 320.0, 240.0]);
         b.add(&assets, &view, &sprite_cmd(100.0, 50.0, 1.0, 0.0));
@@ -505,7 +574,7 @@ mod tests {
     fn a_turn_of_90_degrees_turns_counter_clockwise_on_screen() {
         let g = graphics();
         let sprites = [sprite((0, 0))];
-        let assets = Assets::new(&g, &sprites, &[]);
+        let assets = Assets::new(&g, &sprites, &[], &[]);
         let mut b = Builder::default();
         b.add(
             &assets,
@@ -524,7 +593,7 @@ mod tests {
     fn a_part_outside_the_image_draws_nothing() {
         let g = graphics();
         let sprites = [sprite((0, 0))];
-        let assets = Assets::new(&g, &sprites, &[]);
+        let assets = Assets::new(&g, &sprites, &[], &[]);
         let mut b = Builder::default();
         let cmd = DrawCmd::SpritePart {
             sprite: 0,
@@ -550,7 +619,7 @@ mod tests {
     #[test]
     fn solid_shapes_use_the_white_texture_and_text_is_counted() {
         let g = graphics();
-        let assets = Assets::new(&g, &[], &[]);
+        let assets = Assets::new(&g, &[], &[], &[]);
         let mut b = Builder::default();
         let rect = DrawCmd::Rect {
             x1: 0.0,
@@ -578,6 +647,71 @@ mod tests {
             valign: 0,
         };
         b.add(&assets, &ViewMap::IDENTITY, &text);
-        assert_eq!(b.skipped, 1);
+        assert_eq!(
+            b.skipped, 1,
+            "text in a font that does not exist is counted"
+        );
+    }
+
+    fn font() -> Font {
+        use pocketale_gmdata::graphics::Glyph;
+        // Two glyphs of 2x3 in the item image, at (1, 1) and (3, 1), each
+        // moving the pen 3 to the right.
+        let g = |ch: u8, x: u16| Glyph {
+            ch: ch as u16,
+            x,
+            y: 1,
+            w: 2,
+            h: 3,
+            shift: 3,
+            offset: 0,
+        };
+        Font {
+            name: "f".into(),
+            page_item: Some(500),
+            scale: [1.0, 1.0],
+            glyphs: vec![g(b'a', 1), g(b'b', 3)],
+        }
+    }
+
+    fn text_cmd(s: &str, halign: u8) -> DrawCmd {
+        DrawCmd::Text {
+            font: 0,
+            x: 10.0,
+            y: 20.0,
+            text: s.into(),
+            xscale: 1.0,
+            yscale: 1.0,
+            angle: 0.0,
+            colour: 0xFF_FFFF,
+            alpha: 1.0,
+            halign,
+            valign: 0,
+        }
+    }
+
+    #[test]
+    fn text_places_each_glyph_after_the_one_before() {
+        let g = graphics();
+        let fonts = [font()];
+        let assets = Assets::new(&g, &[], &[], &fonts);
+        let mut b = Builder::default();
+        b.add(&assets, &ViewMap::IDENTITY, &text_cmd("ab#a", 0));
+        let v = &b.batches[0].vertices;
+        assert_eq!(v.len(), 18, "three glyphs, six vertices each");
+        assert_eq!(v[0].pos, [10.0, 20.0]);
+        assert_eq!(v[6].pos, [13.0, 20.0], "the pen moves 3 to the right");
+        assert_eq!(v[12].pos, [10.0, 23.0], "the hash starts a line 3 lower");
+        assert_eq!(b.skipped, 0);
+    }
+
+    #[test]
+    fn centred_text_starts_half_its_width_to_the_left() {
+        let g = graphics();
+        let fonts = [font()];
+        let assets = Assets::new(&g, &[], &[], &fonts);
+        let mut b = Builder::default();
+        b.add(&assets, &ViewMap::IDENTITY, &text_cmd("ab", 1));
+        assert_eq!(b.batches[0].vertices[0].pos, [7.0, 20.0]);
     }
 }
