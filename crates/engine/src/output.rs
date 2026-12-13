@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use pocketale_runtime::audio::AudioCmd;
 use tinyaudio::{OutputDevice, OutputDeviceParameters, run_output_device};
 
-use crate::mixer::{Clip, Mixer};
+use crate::{mixer::Mixer, sounds::Sounds};
 
 /// The sample rate of the device.
 pub const RATE: u32 = 48_000;
@@ -43,15 +43,13 @@ impl Output {
     }
 
     /// Gives the commands of one frame to the mixer.
-    pub fn apply(&self, cmds: &[AudioCmd], clips: &[Option<(Clip, f32)>]) {
+    pub fn apply(&self, cmds: &[AudioCmd], sounds: &mut Sounds) {
         if cmds.is_empty() {
             return;
         }
         if let Ok(mut mixer) = self.mixer.lock() {
             for c in cmds {
-                mixer.apply(c, |s| {
-                    usize::try_from(s).ok().and_then(|s| clips.get(s)?.clone())
-                });
+                mixer.apply(c, |s| sounds.get(s));
             }
         }
     }

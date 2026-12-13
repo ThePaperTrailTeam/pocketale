@@ -6,13 +6,18 @@
 //! of the chunks that other sections replace (texture pages, audio) stays
 //! zero.
 
-use std::{fmt, sync::Arc};
+use std::{collections::HashMap, fmt, sync::Arc};
 
 use pocketale_gmdata::{Chunk, Form};
-use pocketale_pack::{Kind, Pack, graphics::Graphics, sound};
+use pocketale_pack::{
+    Kind, Pack,
+    graphics::Graphics,
+    music::{self, Track},
+    sound,
+};
 use pocketale_runtime::GameData;
 
-use crate::mixer::Clip;
+use crate::{mixer::Clip, sounds::Sounds};
 
 #[derive(Debug)]
 pub enum LoadError {
@@ -95,8 +100,30 @@ pub fn rebuild(pack: &Pack<'_>) -> Result<(Vec<u8>, Vec<Chunk>), LoadError> {
 pub struct Loaded {
     pub data: GameData,
     pub graphics: Graphics,
-    /// The samples and the volume of each sound, by sound index.
-    pub clips: Vec<Option<(Clip, f32)>>,
+    pub sounds: Sounds,
+}
+
+/// Reads the MUS section. Returns the notes and the volume of each track,
+/// by sound index, and sets the length of each track in `data`.
+pub fn tracks(
+    pack: &Pack<'_>,
+    data: &mut GameData,
+) -> Result<HashMap<usize, (Track, f32)>, LoadError> {
+    let Some(bytes) = pack.section(Kind::MUSIC).map_err(LoadError::Pack)? else {
+        return Ok(HashMap::new());
+    };
+    let list = music::decode_section(&bytes).ok_or(LoadError::Damaged(Kind::MUSIC))?;
+    let mut out = HashMap::new();
+    for t in list {
+        let s = t.sound as usize;
+        let Some(snd) = data.sounds.get(s) else {
+            return Err(LoadError::Damaged(Kind::MUSIC));
+        };
+        let volume = snd.volume;
+        data.sound_len[s] = Some(t.seconds());
+        out.insert(s, (t, volume));
+    }
+    Ok(out)
 }
 
 /// Decodes the SFX section. Returns the samples and the volume of each
@@ -137,6 +164,7 @@ pub fn load(file: &[u8]) -> Result<Loaded, LoadError> {
     let form = Form { data: &buf, chunks };
     let mut data = GameData::load(&form).map_err(|e| LoadError::Game(e.to_string()))?;
     let clips = clips(&pack, &mut data)?;
+    let tracks = tracks(&pack, &mut data)?;
     let gfx_bytes = pack
         .section(Kind::GRAPHICS)
         .map_err(LoadError::Pack)?
@@ -145,7 +173,7 @@ pub fn load(file: &[u8]) -> Result<Loaded, LoadError> {
     Ok(Loaded {
         data,
         graphics,
-        clips,
+        sounds: Sounds::new(clips, tracks),
     })
 }
 
@@ -256,5 +284,33 @@ mod tests {
             ..Default::default()
         };
         assert!(clips(&p, &mut data).unwrap()[0].is_none());
+    }
+
+    #[test]
+    fn tracks_set_the_length_of_their_sound() {
+        let t = Track {
+            sound: 1,
+            length_ms: 2500,
+            notes: Vec::new(),
+        };
+        let mut w = PackWriter::new([0; 32]);
+        w.add(
+            Kind::MUSIC,
+            &music::encode_section(std::slice::from_ref(&t)),
+        )
+        .unwrap();
+        let file = w.finish();
+        let p = Pack::parse(&file).unwrap();
+        let mut data = GameData {
+            sounds: vec![sound("a", 0, 1.0), music()],
+            sound_len: vec![None; 2],
+            ..Default::default()
+        };
+        let m = tracks(&p, &mut data).unwrap();
+        assert_eq!(m[&1], (t, 1.0));
+        assert_eq!(data.sound_len, vec![None, Some(2.5)]);
+        // A track of a sound that does not exist is damage.
+        data.sounds.pop();
+        assert!(tracks(&p, &mut data).is_err());
     }
 }

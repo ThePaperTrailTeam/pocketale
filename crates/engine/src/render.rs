@@ -85,7 +85,7 @@ fn rgba_bytes(a: &pocketale_pack::graphics::Atlas) -> Vec<u8> {
 }
 
 impl Stage {
-    pub fn new(loaded: Loaded, frames: Option<u64>) -> Result<Stage, String> {
+    pub fn new(mut loaded: Loaded, frames: Option<u64>) -> Result<Stage, String> {
         let mut ctx = window::new_rendering_backend();
         if ctx.info().backend != Backend::OpenGl {
             return Err("the engine needs the OpenGL backend".into());
@@ -147,7 +147,7 @@ impl Stage {
         let mut game = Game::new(loaded.data.clone());
         game.start();
         let audio = Output::open();
-        audio.apply(&game.state.audio.cmds, &loaded.clips);
+        audio.apply(&game.state.audio.cmds, &mut loaded.sounds);
         let report = Report {
             audio_device: audio.open,
             sounds: count_plays(&game.state.audio.cmds),
@@ -188,7 +188,7 @@ impl EventHandler for Stage {
         while self.acc >= STEP && steps < MAX_STEPS {
             self.game.step();
             let cmds = &self.game.state.audio.cmds;
-            self.audio.apply(cmds, &self.loaded.clips);
+            self.audio.apply(cmds, &mut self.loaded.sounds);
             self.report.sounds += count_plays(cmds);
             self.acc -= STEP;
             steps += 1;
