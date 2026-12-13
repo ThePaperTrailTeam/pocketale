@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use pocketale_gmdata::{
     Form, Game,
-    graphics::{SingleImage, Sprite},
+    graphics::{self, Font, SingleImage, Sprite},
     world::{self, Object, RoomData},
 };
 use pocketale_vm::{Program, load::LoadError};
@@ -16,7 +16,7 @@ pub struct GameData {
     pub rooms: Vec<RoomData>,
     pub sprites: Vec<Sprite>,
     pub backgrounds: Vec<SingleImage>,
-    pub fonts: Vec<SingleImage>,
+    pub fonts: Vec<Font>,
     pub sounds: Vec<String>,
     /// The code index of each script, by script index (SCPT).
     pub scripts: Vec<i32>,
@@ -31,7 +31,7 @@ impl GameData {
             rooms: world::read_rooms(form)?,
             sprites: game.sprites,
             backgrounds: game.backgrounds,
-            fonts: game.fonts,
+            fonts: graphics::read_fonts_full(form)?,
             sounds: game.sounds.into_iter().map(|s| s.name).collect(),
             scripts: read_scripts(form)?,
         })

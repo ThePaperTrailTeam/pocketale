@@ -9,6 +9,7 @@ pub mod files;
 pub mod game;
 pub mod instance;
 pub mod state;
+pub mod text;
 pub mod vars;
 
 #[cfg(test)]

@@ -782,6 +782,17 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         "audio_sound_get_track_position" => zero(),
 
         // Platform functions with no effect in this build.
+        "string_width" | "string_height" => {
+            let s = text(a, 0);
+            let font = usize::try_from(g.state.font)
+                .ok()
+                .and_then(|f| g.data.fonts.get(f));
+            real(match (font, name) {
+                (Some(f), "string_width") => crate::text::string_width(f, &s),
+                (Some(f), _) => crate::text::string_height(f, &s),
+                (None, _) => 0.0,
+            })
+        }
         // Surfaces. The application surface is the 640x480 window image.
         "surface_get_width" => real(640.0),
         "surface_get_height" => real(480.0),
