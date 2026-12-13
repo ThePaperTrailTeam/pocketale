@@ -1,0 +1,583 @@
+//! Turns draw commands into textured triangles in window coordinates.
+//!
+//! A texture index of `None` means the white texture, for solid shapes.
+
+use std::collections::HashMap;
+
+use pocketale_gmdata::graphics::{SingleImage, Sprite};
+use pocketale_pack::graphics::{Graphics, Item};
+use pocketale_runtime::draw::DrawCmd;
+
+pub const WIDTH: f32 = 640.0;
+pub const HEIGHT: f32 = 480.0;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Vertex {
+    pub pos: [f32; 2],
+    /// Texture coordinates from 0 to 1.
+    pub uv: [f32; 2],
+    pub colour: [f32; 4],
+}
+
+/// Triangles that use one texture.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Batch {
+    pub texture: Option<u16>,
+    pub vertices: Vec<Vertex>,
+}
+
+/// The view that maps room coordinates to the window.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ViewMap {
+    pub x: f32,
+    pub y: f32,
+    pub sx: f32,
+    pub sy: f32,
+}
+
+impl ViewMap {
+    pub const IDENTITY: ViewMap = ViewMap {
+        x: 0.0,
+        y: 0.0,
+        sx: 1.0,
+        sy: 1.0,
+    };
+
+    /// The map for a view rectangle that fills the window.
+    pub fn of_view(view: [f64; 4]) -> ViewMap {
+        let (w, h) = (view[2].max(1.0) as f32, view[3].max(1.0) as f32);
+        ViewMap {
+            x: view[0] as f32,
+            y: view[1] as f32,
+            sx: WIDTH / w,
+            sy: HEIGHT / h,
+        }
+    }
+
+    fn apply(&self, p: [f32; 2]) -> [f32; 2] {
+        [(p[0] - self.x) * self.sx, (p[1] - self.y) * self.sy]
+    }
+}
+
+/// A GameMaker colour (0xBBGGRR) and an alpha as RGBA from 0 to 1.
+pub fn rgba(colour: u32, alpha: f64) -> [f32; 4] {
+    let ch = |s: u32| ((colour >> s) & 0xFF) as f32 / 255.0;
+    [ch(0), ch(8), ch(16), alpha.clamp(0.0, 1.0) as f32]
+}
+
+/// The tables the builder needs to find the image of an asset.
+pub struct Assets<'a> {
+    pub graphics: &'a Graphics,
+    pub sprites: &'a [Sprite],
+    pub backgrounds: &'a [SingleImage],
+    /// The index of each item in `graphics.items` by its page item offset.
+    pub items: HashMap<u32, usize>,
+}
+
+impl<'a> Assets<'a> {
+    pub fn new(
+        graphics: &'a Graphics,
+        sprites: &'a [Sprite],
+        backgrounds: &'a [SingleImage],
+    ) -> Assets<'a> {
+        let items = graphics
+            .items
+            .iter()
+            .enumerate()
+            .map(|(i, it)| (it.page_item, i))
+            .collect();
+        Assets {
+            graphics,
+            sprites,
+            backgrounds,
+            items,
+        }
+    }
+
+    fn item(&self, page_item: usize) -> Option<&Item> {
+        self.graphics
+            .items
+            .get(*self.items.get(&(page_item as u32))?)
+    }
+
+    fn sprite_item(&self, sprite: i32, frame: i32) -> Option<(&Sprite, &Item)> {
+        let s = self.sprites.get(usize::try_from(sprite).ok()?)?;
+        if s.frames.is_empty() {
+            return None;
+        }
+        let f = frame.rem_euclid(s.frames.len() as i32) as usize;
+        Some((s, self.item(s.frames[f])?))
+    }
+}
+
+/// Collects triangles and starts a new batch when the texture changes.
+#[derive(Default)]
+pub struct Builder {
+    pub batches: Vec<Batch>,
+    /// Draw commands the builder cannot draw yet (text).
+    pub skipped: usize,
+}
+
+impl Builder {
+    fn batch(&mut self, texture: Option<u16>) -> &mut Vec<Vertex> {
+        if self.batches.last().is_none_or(|b| b.texture != texture) {
+            self.batches.push(Batch {
+                texture,
+                vertices: Vec::new(),
+            });
+        }
+        let last = self.batches.len() - 1;
+        &mut self.batches[last].vertices
+    }
+
+    /// Adds a quad from four corners (in order: top-left, top-right,
+    /// bottom-right, bottom-left) and four texture coordinates.
+    fn quad(
+        &mut self,
+        texture: Option<u16>,
+        corners: [[f32; 2]; 4],
+        uv: [[f32; 2]; 4],
+        colour: [f32; 4],
+    ) {
+        let v = |i: usize| Vertex {
+            pos: corners[i],
+            uv: uv[i],
+            colour,
+        };
+        let tri = [v(0), v(1), v(2), v(0), v(2), v(3)];
+        self.batch(texture).extend(tri);
+    }
+
+    fn solid_rect(&mut self, view: &ViewMap, r: [f32; 4], colour: [f32; 4]) {
+        let c = [[r[0], r[1]], [r[2], r[1]], [r[2], r[3]], [r[0], r[3]]].map(|p| view.apply(p));
+        self.quad(None, c, [[0.0; 2]; 4], colour);
+    }
+
+    /// Draws the rectangle (sx, sy, sw, sh) of an item's bounding box with
+    /// its top-left at room point `at`, scaled and turned about `pivot`.
+    #[allow(clippy::too_many_arguments)]
+    fn item_part(
+        &mut self,
+        assets: &Assets<'_>,
+        view: &ViewMap,
+        item: &Item,
+        part: [f32; 4],
+        at: [f32; 2],
+        scale: [f32; 2],
+        angle: f32,
+        pivot: [f32; 2],
+        colour: [f32; 4],
+    ) {
+        let p = item.placement;
+        // The part of the item image that falls inside `part`.
+        let (tx, ty) = (p.target_x as f32, p.target_y as f32);
+        let x0 = part[0].max(tx);
+        let y0 = part[1].max(ty);
+        let x1 = (part[0] + part[2]).min(tx + item.w as f32);
+        let y1 = (part[1] + part[3]).min(ty + item.h as f32);
+        if x1 <= x0 || y1 <= y0 {
+            return;
+        }
+        let Some(atlas) = assets.graphics.atlases.get(item.atlas as usize) else {
+            return;
+        };
+        let (aw, ah) = (atlas.width.max(1) as f32, atlas.height.max(1) as f32);
+        let u0 = (item.x as f32 + x0 - tx) / aw;
+        let v0 = (item.y as f32 + y0 - ty) / ah;
+        let u1 = (item.x as f32 + x1 - tx) / aw;
+        let v1 = (item.y as f32 + y1 - ty) / ah;
+        // Corners in room space before the turn.
+        let room = |x: f32, y: f32| {
+            [
+                at[0] + (x - part[0]) * scale[0],
+                at[1] + (y - part[1]) * scale[1],
+            ]
+        };
+        let (s, c) = (-angle.to_radians()).sin_cos();
+        let turn = |q: [f32; 2]| {
+            let (dx, dy) = (q[0] - pivot[0], q[1] - pivot[1]);
+            [pivot[0] + dx * c - dy * s, pivot[1] + dx * s + dy * c]
+        };
+        let corners =
+            [room(x0, y0), room(x1, y0), room(x1, y1), room(x0, y1)].map(|q| view.apply(turn(q)));
+        self.quad(
+            Some(item.atlas),
+            corners,
+            [[u0, v0], [u1, v0], [u1, v1], [u0, v1]],
+            colour,
+        );
+    }
+
+    pub fn add(&mut self, assets: &Assets<'_>, view: &ViewMap, cmd: &DrawCmd) {
+        match cmd {
+            DrawCmd::Sprite {
+                sprite,
+                frame,
+                x,
+                y,
+                xscale,
+                yscale,
+                angle,
+                colour,
+                alpha,
+            } => {
+                let Some((s, item)) = assets.sprite_item(*sprite, *frame) else {
+                    return;
+                };
+                let (sx, sy) = (*xscale as f32, *yscale as f32);
+                let pos = [*x as f32, *y as f32];
+                let at = [
+                    pos[0] - s.origin_x as f32 * sx,
+                    pos[1] - s.origin_y as f32 * sy,
+                ];
+                let full = [0.0, 0.0, s.width as f32, s.height as f32];
+                self.item_part(
+                    assets,
+                    view,
+                    item,
+                    full,
+                    at,
+                    [sx, sy],
+                    *angle as f32,
+                    pos,
+                    rgba(*colour, *alpha),
+                );
+            }
+            DrawCmd::SpritePart {
+                sprite,
+                frame,
+                part,
+                x,
+                y,
+                xscale,
+                yscale,
+                colour,
+                alpha,
+            } => {
+                let Some((_, item)) = assets.sprite_item(*sprite, *frame) else {
+                    return;
+                };
+                let part = part.map(|v| v as f32);
+                let at = [*x as f32, *y as f32];
+                self.item_part(
+                    assets,
+                    view,
+                    item,
+                    part,
+                    at,
+                    [*xscale as f32, *yscale as f32],
+                    0.0,
+                    at,
+                    rgba(*colour, *alpha),
+                );
+            }
+            DrawCmd::Background {
+                background,
+                x,
+                y,
+                xscale,
+                yscale,
+                alpha,
+            } => {
+                let Some(item) = bg_item(assets, *background) else {
+                    return;
+                };
+                let p = item.placement;
+                let full = [0.0, 0.0, p.bound_w as f32, p.bound_h as f32];
+                let at = [*x as f32, *y as f32];
+                self.item_part(
+                    assets,
+                    view,
+                    item,
+                    full,
+                    at,
+                    [*xscale as f32, *yscale as f32],
+                    0.0,
+                    at,
+                    rgba(0xFF_FFFF, *alpha),
+                );
+            }
+            DrawCmd::BackgroundPart {
+                background,
+                part,
+                x,
+                y,
+                xscale,
+                yscale,
+                colour,
+                alpha,
+            } => {
+                let Some(item) = bg_item(assets, *background) else {
+                    return;
+                };
+                let at = [*x as f32, *y as f32];
+                let part = part.map(|v| v as f32);
+                self.item_part(
+                    assets,
+                    view,
+                    item,
+                    part,
+                    at,
+                    [*xscale as f32, *yscale as f32],
+                    0.0,
+                    at,
+                    rgba(*colour, *alpha),
+                );
+            }
+            DrawCmd::Rect {
+                x1,
+                y1,
+                x2,
+                y2,
+                colour,
+                alpha,
+                outline,
+            } => {
+                let (a, b) = ((*x1).min(*x2) as f32, (*y1).min(*y2) as f32);
+                let (c, d) = ((*x1).max(*x2) as f32 + 1.0, (*y1).max(*y2) as f32 + 1.0);
+                let col = rgba(*colour, *alpha);
+                if *outline {
+                    for r in [
+                        [a, b, c, b + 1.0],
+                        [a, d - 1.0, c, d],
+                        [a, b, a + 1.0, d],
+                        [c - 1.0, b, c, d],
+                    ] {
+                        self.solid_rect(view, r, col);
+                    }
+                } else {
+                    self.solid_rect(view, [a, b, c, d], col);
+                }
+            }
+            DrawCmd::Line {
+                x1,
+                y1,
+                x2,
+                y2,
+                width,
+                colour,
+                alpha,
+            } => {
+                let (ax, ay, bx, by) = (*x1 as f32, *y1 as f32, *x2 as f32, *y2 as f32);
+                let len = (bx - ax).hypot(by - ay).max(0.0001);
+                let w = (*width as f32).max(1.0) / 2.0;
+                let (nx, ny) = (-(by - ay) / len * w, (bx - ax) / len * w);
+                let c = [
+                    [ax + nx, ay + ny],
+                    [bx + nx, by + ny],
+                    [bx - nx, by - ny],
+                    [ax - nx, ay - ny],
+                ]
+                .map(|p| view.apply(p));
+                self.quad(None, c, [[0.0; 2]; 4], rgba(*colour, *alpha));
+            }
+            DrawCmd::Circle {
+                x,
+                y,
+                r,
+                colour,
+                alpha,
+                outline,
+            } => {
+                let (cx, cy, r) = (*x as f32, *y as f32, *r as f32);
+                let col = rgba(*colour, *alpha);
+                let n = 24;
+                let pt = |i: usize, rr: f32| {
+                    let t = i as f32 / n as f32 * std::f32::consts::TAU;
+                    view.apply([cx + rr * t.cos(), cy + rr * t.sin()])
+                };
+                for i in 0..n {
+                    let inner = if *outline { (r - 1.0).max(0.0) } else { 0.0 };
+                    let c = [pt(i, inner), pt(i, r), pt(i + 1, r), pt(i + 1, inner)];
+                    self.quad(None, c, [[0.0; 2]; 4], col);
+                }
+            }
+            DrawCmd::Clear { colour, alpha } => {
+                let c = [[0.0, 0.0], [WIDTH, 0.0], [WIDTH, HEIGHT], [0.0, HEIGHT]];
+                self.quad(None, c, [[0.0; 2]; 4], rgba(*colour, *alpha));
+            }
+            DrawCmd::Text { .. } => self.skipped += 1,
+        }
+    }
+}
+
+fn bg_item<'a>(assets: &'a Assets<'_>, background: i32) -> Option<&'a Item> {
+    let bg = assets.backgrounds.get(usize::try_from(background).ok()?)?;
+    assets.item(bg.page_item?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use pocketale_pack::graphics::{Atlas, Placement};
+
+    /// One 8x8 atlas with one item: a 4x4 image at (2, 2) in the atlas,
+    /// placed at (1, 1) inside a 6x6 bounding box.
+    fn graphics() -> Graphics {
+        Graphics {
+            atlases: vec![Atlas {
+                width: 8,
+                height: 8,
+                bits: 1,
+                palette: vec![[0; 4], [255; 4]],
+                data: vec![0; 8],
+            }],
+            items: vec![Item {
+                page_item: 500,
+                atlas: 0,
+                x: 2,
+                y: 2,
+                w: 4,
+                h: 4,
+                placement: Placement {
+                    target_x: 1,
+                    target_y: 1,
+                    target_w: 4,
+                    target_h: 4,
+                    bound_w: 6,
+                    bound_h: 6,
+                },
+            }],
+        }
+    }
+
+    fn sprite(origin: (i32, i32)) -> Sprite {
+        Sprite {
+            name: "s".into(),
+            width: 6,
+            height: 6,
+            margins: [0, 5, 5, 0],
+            bbox_mode: 0,
+            origin_x: origin.0,
+            origin_y: origin.1,
+            frames: vec![500],
+            special: false,
+        }
+    }
+
+    fn sprite_cmd(x: f64, y: f64, xscale: f64, angle: f64) -> DrawCmd {
+        DrawCmd::Sprite {
+            sprite: 0,
+            frame: 0,
+            x,
+            y,
+            xscale,
+            yscale: xscale,
+            angle,
+            colour: 0xFF_FFFF,
+            alpha: 1.0,
+        }
+    }
+
+    #[test]
+    fn a_sprite_lands_at_its_position_minus_the_origin_plus_the_crop() {
+        let g = graphics();
+        let sprites = [sprite((3, 3))];
+        let assets = Assets::new(&g, &sprites, &[]);
+        let mut b = Builder::default();
+        b.add(
+            &assets,
+            &ViewMap::IDENTITY,
+            &sprite_cmd(10.0, 20.0, 1.0, 0.0),
+        );
+        let v = &b.batches[0].vertices;
+        assert_eq!(b.batches[0].texture, Some(0));
+        // Top-left: 10 - 3 + 1 = 8, 20 - 3 + 1 = 18. The image is 4 wide.
+        assert_eq!(v[0].pos, [8.0, 18.0]);
+        assert_eq!(v[2].pos, [12.0, 22.0]);
+        assert_eq!(v[0].uv, [0.25, 0.25]);
+        assert_eq!(v[2].uv, [0.75, 0.75]);
+    }
+
+    #[test]
+    fn the_view_scales_room_points_to_the_window() {
+        let g = graphics();
+        let sprites = [sprite((0, 0))];
+        let assets = Assets::new(&g, &sprites, &[]);
+        let mut b = Builder::default();
+        let view = ViewMap::of_view([100.0, 50.0, 320.0, 240.0]);
+        b.add(&assets, &view, &sprite_cmd(100.0, 50.0, 1.0, 0.0));
+        // (100 + 1 - 100) * 2 = 2.
+        assert_eq!(b.batches[0].vertices[0].pos, [2.0, 2.0]);
+    }
+
+    #[test]
+    fn a_turn_of_90_degrees_turns_counter_clockwise_on_screen() {
+        let g = graphics();
+        let sprites = [sprite((0, 0))];
+        let assets = Assets::new(&g, &sprites, &[]);
+        let mut b = Builder::default();
+        b.add(
+            &assets,
+            &ViewMap::IDENTITY,
+            &sprite_cmd(0.0, 0.0, 1.0, 90.0),
+        );
+        // The top-right corner (5, 1) of the image goes up: to (1, -5).
+        let tr = b.batches[0].vertices[1].pos;
+        assert!(
+            (tr[0] - 1.0).abs() < 1e-4 && (tr[1] + 5.0).abs() < 1e-4,
+            "{tr:?}"
+        );
+    }
+
+    #[test]
+    fn a_part_outside_the_image_draws_nothing() {
+        let g = graphics();
+        let sprites = [sprite((0, 0))];
+        let assets = Assets::new(&g, &sprites, &[]);
+        let mut b = Builder::default();
+        let cmd = DrawCmd::SpritePart {
+            sprite: 0,
+            frame: 0,
+            part: [5.0, 5.0, 1.0, 1.0],
+            x: 0.0,
+            y: 0.0,
+            xscale: 1.0,
+            yscale: 1.0,
+            colour: 0xFF_FFFF,
+            alpha: 1.0,
+        };
+        b.add(&assets, &ViewMap::IDENTITY, &cmd);
+        assert!(b.batches.is_empty());
+    }
+
+    #[test]
+    fn colours_are_blue_green_red_in_gamemaker() {
+        assert_eq!(rgba(0x0000FF, 1.0), [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(rgba(0xFF0000, 0.5), [0.0, 0.0, 1.0, 0.5]);
+    }
+
+    #[test]
+    fn solid_shapes_use_the_white_texture_and_text_is_counted() {
+        let g = graphics();
+        let assets = Assets::new(&g, &[], &[]);
+        let mut b = Builder::default();
+        let rect = DrawCmd::Rect {
+            x1: 0.0,
+            y1: 0.0,
+            x2: 9.0,
+            y2: 9.0,
+            colour: 0,
+            alpha: 1.0,
+            outline: false,
+        };
+        b.add(&assets, &ViewMap::IDENTITY, &rect);
+        assert_eq!(b.batches[0].texture, None);
+        assert_eq!(b.batches[0].vertices[2].pos, [10.0, 10.0]);
+        let text = DrawCmd::Text {
+            font: 0,
+            x: 0.0,
+            y: 0.0,
+            text: "a".into(),
+            xscale: 1.0,
+            yscale: 1.0,
+            angle: 0.0,
+            colour: 0,
+            alpha: 1.0,
+            halign: 0,
+            valign: 0,
+        };
+        b.add(&assets, &ViewMap::IDENTITY, &text);
+        assert_eq!(b.skipped, 1);
+    }
+}

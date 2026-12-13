@@ -19,7 +19,9 @@ pocketale-pack = { path = "crates/pack" }
 pocketale-shrink = { path = "crates/shrink" }
 pocketale-vm = { path = "crates/vm" }
 pocketale-runtime = { path = "crates/runtime" }
+pocketale-engine = { path = "crates/engine" }
 clap = { version = "=4.6.10", features = ["derive"] }
+miniquad = "=0.4.11"
 png = "=0.18.1"
 ruzstd = "=0.9.1"
 sha2 = "=0.11.3"
