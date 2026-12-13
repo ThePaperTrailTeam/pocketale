@@ -21,8 +21,10 @@ _Shrink your own copy of a game to a build that is smaller than 10 MiB, for Wind
 
 **pocketale** makes a small build of Undertale from the files of a copy
 that you own. The Windows Steam build is about 155 MiB. The goal is a build
-that is smaller than 10,485,760 bytes, plays from start to end, and looks
-the same as the original, pixel for pixel.
+that is smaller than 10,485,760 bytes and plays from start to end. The
+graphics, the text and the game logic are the same as the original. The
+sound effects are Opus. The music is the notes of each track, played by one
+simple synth, so it sounds retro.
 
 pocketale is a tool, not a copy of the game. You run it on your own
 `data.win` and music files. This repository holds only our code. It never
@@ -37,19 +39,24 @@ pocketale is not finished. The numbers below come from a GOG macOS copy
 | Phase | Part | State |
 |-------|------|-------|
 | 1 | Analyzer | Built. Reads every chunk of a real copy with no error. |
-| 2 | Shrinker | Graphics, text, code, rooms and objects are in `game.utp`. Sound effects and music are not. |
-| 3 | Engine | The VM decodes all 892,575 instructions of a real copy. The window draws and plays the opening rooms. Most of the game is not checked yet. |
-| 4 | Verification | Not started. |
+| 2 | Shrinker | Built. Graphics, text, code, rooms, objects, sound effects and music notes are in `game.utp`. |
+| 3 | Engine | Plays the opening, the first battle and the first Ruins rooms with no error. Each of the 336 rooms starts and runs with no missing built-in function. Most of the game is not played through yet. |
+| 4 | Verification | `pocketale verify` checks the size limit, the sections, the music and a short run. A pre-push hook runs it. |
 
-Size now, with no audio:
+Size of one build (macOS, release):
 
 | File | Bytes |
 |------|-------|
-| `game.utp` | 7,941,236 |
-| `pocketale-engine` (macOS, release) | 688,912 |
-| **Total** | **8,630,148** of 10,485,760 |
+| `game.utp` | 8,677,819 |
+| `pocketale-engine` | 922,016 |
+| **Total** | **9,599,835** of 10,485,760 |
 
-The graphics (5,756,204 bytes) are over their budget of 3,145,728 bytes.
+Known gaps:
+
+- Surfaces are not drawn. One effect (a fake crash) uses them.
+- Online and console functions (Steam files, async text input) do
+  nothing. The desktop build does not use them.
+- The engine binary for Windows and Linux is not measured yet.
 
 ## What it does
 
@@ -71,14 +78,34 @@ The sum of the categories is always equal to the size of the input.
 ```sh
 pocketale analyze "path/to/Undertale"
 pocketale shrink "path/to/Undertale" out
+pocketale verify out
 pocketale-engine out/game.utp
 ```
 
 The folder must hold `data.win`, `game.ios` or `game.unx`. The tool reads
-each `.ogg` file in the same folder as music.
+each `.ogg` file in the same folder as music. The shrinker knows the
+SHA-256 hash of each tested version of the data file. It refuses a version
+that it does not know. Add `--force` to continue at your own risk.
 
-`pocketale run <folder> --headless --frames N` runs the game with no window
-and lists the built-in functions that the runtime does not have yet.
+The engine keeps the save files of the game in the data folder of the user:
+`~/Library/Application Support/pocketale` on macOS, `%APPDATA%\pocketale`
+on Windows, and `~/.local/share/pocketale` on Linux. `--saves DIR` selects
+another folder.
+
+Other commands:
+
+- `pocketale play out/game.utp --frames N --keys SCRIPT --shots DIR` plays
+  with no window, presses keys from a script, and writes frames as PNG
+  files.
+- `pocketale run <folder> --headless --frames N` runs the game from the
+  data file with no window, and lists the built-in functions that the
+  runtime does not have.
+
+To run `pocketale verify` before each push, turn on the hook one time:
+
+```sh
+git config core.hooksPath scripts/hooks
+```
 
 ## How it works
 
@@ -90,10 +117,12 @@ gives the full plan. In short:
   engine holds our own copy of the GameMaker built-in functions. No game
   logic goes into this repository.
 - **Graphics.** Lossless atlases with a palette for each atlas.
-- **Sound.** Opus, mono. Each music track is stored one time, with its loop
-  points. `budget.toml` sets the bytes for music, and the shrinker selects
-  the highest bitrate that fits, with a lower limit of 12 kbps.
-- **Window and input.** miniquad, which is pure Rust and small.
+- **Sound effects.** Opus, mono, 24 kbps, encoded in pure Rust.
+- **Music.** The shrinker finds the notes of each track with the
+  basic-pitch model (Apache License 2.0, by Spotify), which runs in pure
+  Rust. `game.utp` holds only the notes. The engine plays them with one
+  simple synth when the game starts a track.
+- **Window, input and audio.** miniquad and tinyaudio, which are small.
 
 The size limit counts the engine binary for one OS plus `game.utp`.
 
@@ -118,10 +147,11 @@ The tests build their own synthetic game files. No test needs the game.
 | `crates/shrink` | Builds `game.utp`. |
 | `crates/vm` | Decodes and runs the GameMaker bytecode. |
 | `crates/runtime` | Instances, events, rooms and the built-in functions. |
-| `crates/engine` | The window: draws the frames and reads the keys. |
+| `crates/engine` | The window, the audio, the synth and the save folder. |
 | `crates/cli` | The `pocketale` command. |
 | `budget.toml` | The size budget of a build, in bytes. |
-| `scripts` | The script that draws the logo and the banner. |
+| `scripts` | The script that draws the logo and the banner, and the pre-push hook. |
+| `crates/shrink/models` | The basic-pitch model and its license. |
 | `assets` | The logo, the banner, and the favicon. `scripts/make-banner.py` writes them. |
 | `docs/data-win.md` | The layouts of the `data.win` chunks that the reader uses. |
 | `docs/superpowers` | The design document and the plans. |
@@ -130,6 +160,9 @@ The tests build their own synthetic game files. No test needs the game.
 
 pocketale is free software under the
 [GNU General Public License, version 3 or later](LICENSE).
+
+The basic-pitch model in `crates/shrink/models/basic-pitch` is under the
+Apache License 2.0, copyright 2022 Spotify AB.
 
 Undertale belongs to its creator. pocketale is not made by or approved by
 the creator of the game. You need your own copy of the game to use it.
