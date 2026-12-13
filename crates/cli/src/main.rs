@@ -31,12 +31,21 @@ enum Command {
         /// The game folder, with data.win (or game.ios, game.unx) and the music.
         folder: PathBuf,
     },
+    /// Writes game.utp into the output folder and prints the bytes of each
+    /// section.
+    Shrink {
+        /// The game folder, with data.win (or game.ios, game.unx) and the music.
+        folder: PathBuf,
+        /// The folder for game.utp. The command makes it if it does not exist.
+        out: PathBuf,
+    },
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Analyze { folder } => analyze(&folder),
+        Command::Shrink { folder, out } => shrink(&folder, &out),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -106,5 +115,21 @@ fn analyze(folder: &Path) -> Result<(), String> {
     )
     .map_err(|e| format!("{}: {e}", data_path.display()))?;
     print!("{report}");
+    Ok(())
+}
+
+fn shrink(folder: &Path, out: &Path) -> Result<(), String> {
+    let data_path = find_data(folder)?;
+    let data =
+        fs::read(&data_path).map_err(|e| format!("cannot read {}: {e}", data_path.display()))?;
+    let music = read_music(folder)?;
+    let (file, report) = pocketale_shrink::build(&data, &music)
+        .map_err(|e| format!("{}: {e}", data_path.display()))?;
+    fs::create_dir_all(out).map_err(|e| format!("cannot make {}: {e}", out.display()))?;
+    let target = out.join("game.utp");
+    fs::write(&target, &file).map_err(|e| format!("cannot write {}: {e}", target.display()))?;
+    print!("{report}");
+    println!();
+    println!("wrote {} ({} bytes)", target.display(), file.len());
     Ok(())
 }

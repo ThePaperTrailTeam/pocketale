@@ -71,3 +71,25 @@ fn reads_game_ios_of_the_macos_build() {
     assert!(out.contains("input: 8 B (8 bytes)"), "{out}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn shrink_writes_game_utp_and_reports_its_size() {
+    let dir = temp_folder("shrink");
+    let mut data = b"FORM".to_vec();
+    data.extend_from_slice(&12u32.to_le_bytes());
+    data.extend_from_slice(b"OPTN");
+    data.extend_from_slice(&4u32.to_le_bytes());
+    data.extend_from_slice(&[1, 2, 3, 4]);
+    fs::write(dir.join("data.win"), &data).unwrap();
+    let out = dir.join("out");
+    let (ok, stdout, err) = run(&["shrink", dir.to_str().unwrap(), out.to_str().unwrap()]);
+    assert!(ok, "{err}");
+    let size = fs::metadata(out.join("game.utp")).unwrap().len();
+    assert!(stdout.contains(&format!("({size} bytes)")), "{stdout}");
+    let total = stdout
+        .lines()
+        .find(|l| l.trim_start().starts_with("total"))
+        .unwrap();
+    assert!(total.ends_with(&size.to_string()), "{total}");
+    let _ = fs::remove_dir_all(&dir);
+}
