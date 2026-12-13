@@ -13,6 +13,7 @@ opus-pure.workspace = true
 pocketale-analyze.workspace = true
 pocketale-gmdata.workspace = true
 pocketale-pack = { workspace = true, features = ["write"] }
+tract-onnx.workspace = true
 
 [dev-dependencies]
 png.workspace = true

@@ -4,5 +4,6 @@ mod build;
 pub mod chunks;
 pub mod graphics;
 pub mod sound;
+pub mod transcribe;
 
 pub use build::{Error, Line, Report, build};

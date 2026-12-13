@@ -28,6 +28,7 @@ png = "=0.18.1"
 ruzstd = "=0.9.1"
 sha2 = "=0.11.3"
 zstd = "=0.14.5"
+tract-onnx = "=0.23.11"
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 tinyaudio = "=2.0.0"
