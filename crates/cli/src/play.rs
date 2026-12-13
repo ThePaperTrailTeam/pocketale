@@ -70,6 +70,31 @@ pub fn play(
     }
     println!();
     println!("instances: {}", game.instances.len());
+    if std::env::var_os("POCKETALE_INSTANCES").is_some() {
+        for i in game.instances.iter().filter(|i| i.alive) {
+            let name = game
+                .data
+                .objects
+                .get(i.object as usize)
+                .map_or("?", |o| o.name.as_str());
+            let alarms: Vec<String> = i
+                .alarm
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| **a >= 0.0)
+                .map(|(k, a)| format!("{k}:{a}"))
+                .collect();
+            println!(
+                "  {name} at ({:.0}, {:.0}) depth {} visible {} sprite {} alarms [{}]",
+                i.x,
+                i.y,
+                i.depth,
+                i.visible,
+                i.sprite_index,
+                alarms.join(" ")
+            );
+        }
+    }
     println!("missing built-in functions: {}", game.missing.len());
     for (name, n) in &game.missing {
         println!("  {name} ({n} calls)");
