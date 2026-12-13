@@ -169,6 +169,11 @@ impl Stage {
         })
     }
 
+    /// How many times the synth played a music track.
+    pub fn music_renders(&self) -> u64 {
+        self.loaded.sounds.renders
+    }
+
     fn view(&self) -> ViewMap {
         let s = &self.game.state;
         if s.view_enabled && s.view_visible[0] {

@@ -18,6 +18,8 @@ pub struct Sounds {
     tracks: HashMap<usize, (Track, f32)>,
     /// The tracks that the synth played last, latest first.
     cache: Vec<(usize, Clip)>,
+    /// How many times the synth played a track.
+    pub renders: u64,
 }
 
 impl Sounds {
@@ -26,6 +28,7 @@ impl Sounds {
             clips,
             tracks,
             cache: Vec::new(),
+            renders: 0,
         }
     }
 
@@ -48,6 +51,7 @@ impl Sounds {
             self.cache.insert(0, hit);
             return Some((clip, volume));
         }
+        self.renders += 1;
         let clip = Clip {
             rate: synth::RATE,
             samples: synth::render(track).into(),

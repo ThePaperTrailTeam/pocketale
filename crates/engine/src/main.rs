@@ -77,12 +77,13 @@ impl Drop for ReportOnDrop {
     fn drop(&mut self) {
         let r = &self.0.report;
         println!(
-            "frames {}, draw commands {}, batches {}, text not drawn {}, sounds started {}, audio device {}",
+            "frames {}, draw commands {}, batches {}, text not drawn {}, sounds started {}, music tracks played {}, audio device {}",
             r.frames,
             r.draw_commands,
             r.batches,
             r.skipped,
             r.sounds,
+            self.0.music_renders(),
             if r.audio_device { "open" } else { "none" }
         );
     }
