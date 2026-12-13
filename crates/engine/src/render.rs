@@ -175,12 +175,7 @@ impl Stage {
     }
 
     fn view(&self) -> ViewMap {
-        let s = &self.game.state;
-        if s.view_enabled && s.view_visible[0] {
-            ViewMap::of_view(s.view[0])
-        } else {
-            ViewMap::IDENTITY
-        }
+        ViewMap::of_room(&self.game.state.room)
     }
 }
 

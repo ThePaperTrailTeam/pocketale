@@ -54,6 +54,13 @@ impl ViewMap {
         }
     }
 
+    /// The map for the view that the room shows, or the identity when
+    /// views are off.
+    pub fn of_room(room: &pocketale_runtime::roomstate::RoomState) -> ViewMap {
+        room.shown_view()
+            .map_or(ViewMap::IDENTITY, |v| ViewMap::of_view(v.view))
+    }
+
     fn apply(&self, p: [f32; 2]) -> [f32; 2] {
         [(p[0] - self.x) * self.sx, (p[1] - self.y) * self.sy]
     }

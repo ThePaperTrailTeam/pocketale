@@ -15,7 +15,7 @@ pub fn get(g: &mut Game, inst: i32, name: &str, index: Option<i64>) -> Result<Va
     if let Some(v) = get_game(g, name, index) {
         return Ok(v);
     }
-    let room_speed = g.data.rooms.get(g.room).map_or(30, |r| r.speed) as f64;
+    let room_speed = g.state.room.speed;
     let i = g
         .inst_any(inst)
         .ok_or_else(|| format!("{name}: the instance {inst} does not exist"))?;
@@ -80,28 +80,89 @@ pub fn get(g: &mut Game, inst: i32, name: &str, index: Option<i64>) -> Result<Va
     Ok(Value::Real(r))
 }
 
-fn get_game(g: &Game, name: &str, index: Option<i64>) -> Option<Value> {
+/// A field of a view or a background: its value as a number.
+enum Field<'a> {
+    Num(&'a mut f64),
+    Int(&'a mut i32),
+    Colour(&'a mut u32),
+    Bool(&'a mut bool),
+}
+
+/// The field of the views or the backgrounds that a variable names.
+fn room_field<'a>(
+    r: &'a mut crate::roomstate::RoomState,
+    name: &str,
+    index: Option<i64>,
+) -> Option<Field<'a>> {
+    let k = index.unwrap_or(0).clamp(0, 7) as usize;
+    if let Some(field) = name.strip_prefix("view_") {
+        let v = &mut r.views[k];
+        return Some(match field {
+            "xview" => Field::Num(&mut v.view[0]),
+            "yview" => Field::Num(&mut v.view[1]),
+            "wview" => Field::Num(&mut v.view[2]),
+            "hview" => Field::Num(&mut v.view[3]),
+            "xport" => Field::Num(&mut v.port[0]),
+            "yport" => Field::Num(&mut v.port[1]),
+            "wport" => Field::Num(&mut v.port[2]),
+            "hport" => Field::Num(&mut v.port[3]),
+            "hborder" => Field::Num(&mut v.hborder),
+            "vborder" => Field::Num(&mut v.vborder),
+            "hspeed" => Field::Num(&mut v.hspeed),
+            "vspeed" => Field::Num(&mut v.vspeed),
+            "object" => Field::Int(&mut v.object),
+            "visible" => Field::Bool(&mut v.visible),
+            "enabled" => Field::Bool(&mut r.view_enabled),
+            _ => return None,
+        });
+    }
+    if let Some(field) = name.strip_prefix("background_") {
+        let b = &mut r.backgrounds[k];
+        return Some(match field {
+            "visible" => Field::Bool(&mut b.visible),
+            "foreground" => Field::Bool(&mut b.foreground),
+            "index" => Field::Int(&mut b.index),
+            "x" => Field::Num(&mut b.x),
+            "y" => Field::Num(&mut b.y),
+            "htiled" => Field::Bool(&mut b.htiled),
+            "vtiled" => Field::Bool(&mut b.vtiled),
+            "hspeed" => Field::Num(&mut b.hspeed),
+            "vspeed" => Field::Num(&mut b.vspeed),
+            "xscale" => Field::Num(&mut b.xscale),
+            "yscale" => Field::Num(&mut b.yscale),
+            "alpha" => Field::Num(&mut b.alpha),
+            "blend" => Field::Colour(&mut b.blend),
+            "color" | "colour" => Field::Colour(&mut r.colour),
+            "showcolor" | "showcolour" => Field::Bool(&mut r.show_colour),
+            _ => return None,
+        });
+    }
+    match name {
+        "room_speed" => Some(Field::Num(&mut r.speed)),
+        _ => None,
+    }
+}
+
+fn get_game(g: &mut Game, name: &str, index: Option<i64>) -> Option<Value> {
+    if let Some(f) = room_field(&mut g.state.room, name, index) {
+        return Some(match f {
+            Field::Num(v) => Value::Real(*v),
+            Field::Int(v) => Value::Real(*v as f64),
+            Field::Colour(v) => Value::Real(*v as f64),
+            Field::Bool(v) => Value::bool(*v),
+        });
+    }
     let room = g.data.rooms.get(g.room);
-    let view = |k: usize| {
-        let v = index.unwrap_or(0).clamp(0, 7) as usize;
-        Value::Real(g.state.view[v][k])
-    };
     Some(match name {
         "room" => Value::Real(g.room as f64),
         "room_width" => Value::Real(room.map_or(0, |r| r.width) as f64),
         "room_height" => Value::Real(room.map_or(0, |r| r.height) as f64),
-        "room_speed" => Value::Real(room.map_or(30, |r| r.speed) as f64),
         "room_persistent" => Value::bool(room.is_some_and(|r| r.persistent)),
         "room_first" => Value::Real(0.0),
         "room_last" => Value::Real(g.data.rooms.len().saturating_sub(1) as f64),
         "fps" | "fps_real" => Value::Real(30.0),
         "current_time" => Value::Real((g.frame as f64) * 1000.0 / 30.0),
         "instance_count" => Value::Real(g.instances.iter().filter(|i| i.alive).count() as f64),
-        "view_xview" => view(0),
-        "view_yview" => view(1),
-        "view_wview" => view(2),
-        "view_hview" => view(3),
-        "view_enabled" => Value::bool(g.state.view_enabled),
         "view_current" => Value::Real(0.0),
         "keyboard_key" => Value::Real(g.keys.down.iter().next().copied().unwrap_or(0) as f64),
         "keyboard_lastkey" => Value::Real(0.0),
@@ -123,30 +184,22 @@ pub fn set(
     index: Option<i64>,
     v: Value,
 ) -> Result<(), String> {
+    if let Some(f) = room_field(&mut g.state.room, name, index) {
+        match f {
+            Field::Num(x) => *x = real(&v)?,
+            Field::Int(x) => *x = real(&v)? as i32,
+            Field::Colour(x) => *x = real(&v)? as u32 & 0xFF_FFFF,
+            Field::Bool(x) => *x = v.truthy(),
+        }
+        return Ok(());
+    }
     match name {
         "room" => {
             let r = real(&v)? as usize;
             g.pending_room = Some(r);
             return Ok(());
         }
-        "view_xview" | "view_yview" | "view_wview" | "view_hview" => {
-            let k = ["view_xview", "view_yview", "view_wview", "view_hview"]
-                .iter()
-                .position(|n| *n == name)
-                .unwrap_or(0);
-            let vi = index.unwrap_or(0).clamp(0, 7) as usize;
-            g.state.view[vi][k] = real(&v)?;
-            return Ok(());
-        }
-        "view_enabled" => {
-            g.state.view_enabled = v.truthy();
-            return Ok(());
-        }
-        "keyboard_key" | "keyboard_lastkey" | "room_speed" | "room_persistent" | "view_visible"
-        | "view_object" | "view_hborder" | "view_vborder" | "view_xport" | "view_yport"
-        | "view_wport" | "view_hport" | "background_color" | "background_colour"
-        | "background_visible" | "background_index" | "background_x" | "background_y"
-        | "background_hspeed" | "background_vspeed" | "show_score" | "show_lives"
+        "keyboard_key" | "keyboard_lastkey" | "room_persistent" | "show_score" | "show_lives"
         | "show_health" | "score" | "lives" | "health" => return Ok(()),
         _ => {}
     }

@@ -328,8 +328,9 @@ fn surface_size_is_the_window_size() {
 fn a_room_with_no_views_gives_views_of_the_room_size() {
     let mut g = game();
     g.start();
-    assert_eq!(g.state.view[0], [0.0, 0.0, 320.0, 240.0]);
-    assert!(!g.state.view_enabled);
+    assert_eq!(g.state.room.views[0].view, [0.0, 0.0, 320.0, 240.0]);
+    assert!(!g.state.room.view_enabled);
+    assert!(g.state.room.shown_view().is_none());
 }
 
 #[test]
@@ -419,4 +420,68 @@ fn a_played_sound_ends_after_its_length_in_frames() {
     );
     g.step();
     assert_eq!(call(&mut g, "audio_is_playing", &[voice]), Value::Real(0.0));
+}
+
+#[test]
+fn view_and_background_variables_read_back_what_the_game_wrote() {
+    let mut g = game();
+    g.start();
+    crate::vars::set(
+        &mut g,
+        pocketale_vm::interp::GLOBAL,
+        "view_xview",
+        Some(1),
+        Value::Real(40.0),
+    )
+    .unwrap();
+    crate::vars::set(
+        &mut g,
+        pocketale_vm::interp::GLOBAL,
+        "view_object",
+        Some(0),
+        Value::Real(7.0),
+    )
+    .unwrap();
+    crate::vars::set(
+        &mut g,
+        pocketale_vm::interp::GLOBAL,
+        "background_x",
+        Some(2),
+        Value::Real(-5.5),
+    )
+    .unwrap();
+    crate::vars::set(
+        &mut g,
+        pocketale_vm::interp::GLOBAL,
+        "background_visible",
+        Some(2),
+        Value::Real(1.0),
+    )
+    .unwrap();
+    crate::vars::set(
+        &mut g,
+        pocketale_vm::interp::GLOBAL,
+        "background_colour",
+        None,
+        Value::Real(255.0),
+    )
+    .unwrap();
+    crate::vars::set(
+        &mut g,
+        pocketale_vm::interp::GLOBAL,
+        "room_speed",
+        None,
+        Value::Real(60.0),
+    )
+    .unwrap();
+    let get =
+        |g: &mut Game, n: &str, i| crate::vars::get(g, pocketale_vm::interp::GLOBAL, n, i).unwrap();
+    assert_eq!(get(&mut g, "view_xview", Some(1)), Value::Real(40.0));
+    assert_eq!(get(&mut g, "view_xview", Some(0)), Value::Real(0.0));
+    assert_eq!(get(&mut g, "view_object", Some(0)), Value::Real(7.0));
+    assert_eq!(get(&mut g, "background_x", Some(2)), Value::Real(-5.5));
+    assert_eq!(get(&mut g, "background_visible", Some(2)), Value::Real(1.0));
+    assert_eq!(get(&mut g, "background_color", None), Value::Real(255.0));
+    assert_eq!(get(&mut g, "room_speed", None), Value::Real(60.0));
+    assert!(g.state.room.backgrounds[2].visible);
 }

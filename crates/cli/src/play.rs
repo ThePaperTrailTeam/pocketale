@@ -82,12 +82,7 @@ fn room_name(g: &Game) -> &str {
 fn frame(game: &Game, loaded: &load::Loaded, tex: &soft::Textures) -> Vec<u8> {
     let d = &loaded.data;
     let assets = Assets::new(&loaded.graphics, &d.sprites, &d.backgrounds, &d.fonts);
-    let s = &game.state;
-    let view = if s.view_enabled && s.view_visible[0] {
-        ViewMap::of_view(s.view[0])
-    } else {
-        ViewMap::IDENTITY
-    };
+    let view = ViewMap::of_room(&game.state.room);
     let mut b = Builder::default();
     for cmd in &game.draw {
         b.add(&assets, &view, cmd);

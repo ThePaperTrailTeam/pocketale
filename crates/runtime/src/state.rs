@@ -52,9 +52,7 @@ pub struct State {
     /// The open ini file: name and sections of keys.
     pub ini: Option<(String, IniSections)>,
     pub audio: crate::audio::Audio,
-    pub view: [[f64; 4]; 8],
-    pub view_enabled: bool,
-    pub view_visible: [bool; 8],
+    pub room: crate::roomstate::RoomState,
 }
 
 impl State {
