@@ -556,6 +556,12 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         })(),
 
         // Assets.
+        "background_get_width" => {
+            int(a, 0).map(|b| Value::Real(g.data.background_size(b as i32)[0]))
+        }
+        "background_get_height" => {
+            int(a, 0).map(|b| Value::Real(g.data.background_size(b as i32)[1]))
+        }
         "sprite_get_width" => int(a, 0)
             .map(|s| Value::Real(g.data.sprites.get(s as usize).map_or(0, |s| s.width) as f64)),
         "sprite_get_height" => int(a, 0)

@@ -199,6 +199,7 @@ fn game() -> Game {
         sounds: Vec::new(),
         sound_len: Vec::new(),
         scripts: Vec::new(),
+        background_size: Vec::new(),
     })
 }
 
@@ -700,4 +701,17 @@ fn action_move_reads_its_arrows_and_move_snap_rounds() {
     .unwrap()
     .unwrap();
     assert_eq!(g.inst(id).unwrap().x, 20.0);
+}
+
+#[test]
+fn background_sizes_come_from_the_loader_and_the_mouse_stays_at_zero() {
+    let mut g = game();
+    g.data.background_size = vec![[64.0, 32.0]];
+    g.start();
+    g.state.room.backgrounds[3].index = 0;
+    let glob = pocketale_vm::interp::GLOBAL;
+    let get = |g: &mut Game, n: &str, i| crate::vars::get(g, glob, n, i).unwrap();
+    assert_eq!(get(&mut g, "background_height", Some(3)), Value::Real(32.0));
+    assert_eq!(get(&mut g, "background_width", Some(2)), Value::Real(0.0));
+    assert_eq!(get(&mut g, "mouse_x", None), Value::Real(0.0));
 }

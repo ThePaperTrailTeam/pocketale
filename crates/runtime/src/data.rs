@@ -23,6 +23,9 @@ pub struct GameData {
     pub sound_len: Vec<Option<f64>>,
     /// The code index of each script, by script index (SCPT).
     pub scripts: Vec<i32>,
+    /// The width and height of each background image, when the loader
+    /// knows them.
+    pub background_size: Vec<[f64; 2]>,
 }
 
 impl GameData {
@@ -38,7 +41,17 @@ impl GameData {
             sound_len: vec![None; game.sounds.len()],
             sounds: game.sounds,
             scripts: read_scripts(form)?,
+            background_size: Vec::new(),
         })
+    }
+
+    /// The width and height of a background image, or zero.
+    pub fn background_size(&self, index: i32) -> [f64; 2] {
+        usize::try_from(index)
+            .ok()
+            .and_then(|i| self.background_size.get(i))
+            .copied()
+            .unwrap_or([0.0, 0.0])
     }
 
     /// The code index of script `index`.

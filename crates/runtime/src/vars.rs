@@ -152,6 +152,15 @@ fn get_game(g: &mut Game, name: &str, index: Option<i64>) -> Option<Value> {
             Field::Bool(v) => Value::bool(*v),
         });
     }
+    if let Some(dim) = match name {
+        "background_width" => Some(0),
+        "background_height" => Some(1),
+        _ => None,
+    } {
+        let k = index.unwrap_or(0).clamp(0, 7) as usize;
+        let bg = g.state.room.backgrounds[k].index;
+        return Some(Value::Real(g.data.background_size(bg)[dim]));
+    }
     let room = g.data.rooms.get(g.room);
     Some(match name {
         "room" => Value::Real(g.room as f64),
@@ -164,6 +173,8 @@ fn get_game(g: &mut Game, name: &str, index: Option<i64>) -> Option<Value> {
         "current_time" => Value::Real((g.frame as f64) * 1000.0 / 30.0),
         "instance_count" => Value::Real(g.instances.iter().filter(|i| i.alive).count() as f64),
         "view_current" => Value::Real(0.0),
+        // The game has no mouse.
+        "mouse_x" | "mouse_y" | "mouse_button" | "mouse_lastbutton" => Value::Real(0.0),
         "keyboard_key" => Value::Real(g.keys.down.iter().next().copied().unwrap_or(0) as f64),
         "keyboard_lastkey" => Value::Real(0.0),
         "os_type" => Value::Real(0.0),

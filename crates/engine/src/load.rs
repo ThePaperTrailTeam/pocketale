@@ -103,6 +103,28 @@ pub struct Loaded {
     pub sounds: Sounds,
 }
 
+/// The size of each background image, from the bounding box of its page
+/// item.
+pub fn background_sizes(graphics: &Graphics, data: &GameData) -> Vec<[f64; 2]> {
+    let by_item: HashMap<u32, [f64; 2]> = graphics
+        .items
+        .iter()
+        .map(|i| {
+            let p = i.placement;
+            (i.page_item, [p.bound_w as f64, p.bound_h as f64])
+        })
+        .collect();
+    data.backgrounds
+        .iter()
+        .map(|b| {
+            b.page_item
+                .and_then(|p| by_item.get(&(p as u32)))
+                .copied()
+                .unwrap_or([0.0, 0.0])
+        })
+        .collect()
+}
+
 /// Reads the MUS section. Returns the notes and the volume of each track,
 /// by sound index, and sets the length of each track in `data`.
 pub fn tracks(
@@ -170,6 +192,7 @@ pub fn load(file: &[u8]) -> Result<Loaded, LoadError> {
         .map_err(LoadError::Pack)?
         .ok_or(LoadError::MissingSection(Kind::GRAPHICS))?;
     let graphics = Graphics::decode(&gfx_bytes).ok_or(LoadError::Damaged(Kind::GRAPHICS))?;
+    data.background_size = background_sizes(&graphics, &data);
     Ok(Loaded {
         data,
         graphics,
