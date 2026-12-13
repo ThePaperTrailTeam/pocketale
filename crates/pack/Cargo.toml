@@ -1,0 +1,21 @@
+[package]
+name = "pocketale-pack"
+description = "Reads and writes game.utp, the compact game file of pocketale."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[features]
+# The writer compresses with the C library zstd. The engine needs only the
+# reader, which is pure Rust.
+write = ["dep:zstd"]
+
+[dependencies]
+ruzstd.workspace = true
+zstd = { workspace = true, optional = true }
+
+
+[lints]
+workspace = true

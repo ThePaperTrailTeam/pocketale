@@ -15,9 +15,12 @@ publish = false
 [workspace.dependencies]
 pocketale-gmdata = { path = "crates/gmdata" }
 pocketale-analyze = { path = "crates/analyze" }
+pocketale-pack = { path = "crates/pack" }
 clap = { version = "=4.6.10", features = ["derive"] }
 png = "=0.18.1"
+ruzstd = "=0.9.1"
 sha2 = "=0.11.3"
+zstd = "=0.14.5"
 toml = { version = "=1.2.3", default-features = false, features = ["parse", "serde"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 
