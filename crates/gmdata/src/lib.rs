@@ -13,6 +13,7 @@ pub mod game;
 pub mod gen8;
 pub mod graphics;
 pub mod ogg;
+pub mod path;
 pub mod reader;
 pub mod refs;
 pub mod room;
