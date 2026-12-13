@@ -3,5 +3,6 @@
 pub mod input;
 pub mod load;
 pub mod mixer;
+pub mod output;
 pub mod quad;
 pub mod render;

@@ -16,6 +16,7 @@ miniquad.workspace = true
 pocketale-gmdata.workspace = true
 pocketale-pack.workspace = true
 pocketale-runtime.workspace = true
+tinyaudio.workspace = true
 
 [dev-dependencies]
 pocketale-pack = { workspace = true, features = ["write"] }

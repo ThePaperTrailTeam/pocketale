@@ -7,11 +7,12 @@ use miniquad::{
     PassAction, Pipeline, PipelineParams, RenderingBackend, ShaderMeta, ShaderSource, TextureId,
     UniformBlockLayout, VertexAttribute, VertexFormat, window,
 };
-use pocketale_runtime::Game;
+use pocketale_runtime::{Game, audio::AudioCmd};
 
 use crate::{
     input::gm_key,
     load::Loaded,
+    output::Output,
     quad::{Assets, Builder, HEIGHT, ViewMap, WIDTH},
 };
 
@@ -52,6 +53,9 @@ pub struct Report {
     pub draw_commands: usize,
     pub batches: usize,
     pub skipped: usize,
+    /// Sounds that the game started.
+    pub sounds: u64,
+    pub audio_device: bool,
 }
 
 pub struct Stage {
@@ -66,6 +70,7 @@ pub struct Stage {
     acc: f64,
     frames_left: Option<u64>,
     pub report: Report,
+    audio: Output,
 }
 
 /// Expands an atlas to RGBA bytes.
@@ -141,6 +146,13 @@ impl Stage {
         };
         let mut game = Game::new(loaded.data.clone());
         game.start();
+        let audio = Output::open();
+        audio.apply(&game.state.audio.cmds, &loaded.clips);
+        let report = Report {
+            audio_device: audio.open,
+            sounds: count_plays(&game.state.audio.cmds),
+            ..Default::default()
+        };
         Ok(Stage {
             ctx,
             game,
@@ -152,7 +164,8 @@ impl Stage {
             last: miniquad::date::now(),
             acc: 0.0,
             frames_left: frames,
-            report: Report::default(),
+            report,
+            audio,
         })
     }
 
@@ -174,6 +187,9 @@ impl EventHandler for Stage {
         let mut steps = 0;
         while self.acc >= STEP && steps < MAX_STEPS {
             self.game.step();
+            let cmds = &self.game.state.audio.cmds;
+            self.audio.apply(cmds, &self.loaded.clips);
+            self.report.sounds += count_plays(cmds);
             self.acc -= STEP;
             steps += 1;
             self.report.frames += 1;
@@ -262,4 +278,10 @@ impl EventHandler for Stage {
             self.game.keys.released.insert(k);
         }
     }
+}
+
+fn count_plays(cmds: &[AudioCmd]) -> u64 {
+    cmds.iter()
+        .filter(|c| matches!(c, AudioCmd::Play { .. }))
+        .count() as u64
 }
