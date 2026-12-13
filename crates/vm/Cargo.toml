@@ -1,0 +1,17 @@
+[package]
+name = "pocketale-vm"
+description = "Decodes and runs the bytecode of a GameMaker 1.4 game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pocketale-gmdata.workspace = true
+
+[dev-dependencies]
+pocketale-gmdata = { workspace = true, features = ["test-writer"] }
+
+[lints]
+workspace = true

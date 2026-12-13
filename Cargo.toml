@@ -17,6 +17,7 @@ pocketale-gmdata = { path = "crates/gmdata" }
 pocketale-analyze = { path = "crates/analyze" }
 pocketale-pack = { path = "crates/pack" }
 pocketale-shrink = { path = "crates/shrink" }
+pocketale-vm = { path = "crates/vm" }
 clap = { version = "=4.6.10", features = ["derive"] }
 png = "=0.18.1"
 ruzstd = "=0.9.1"
