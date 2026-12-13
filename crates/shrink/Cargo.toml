@@ -1,0 +1,20 @@
+[package]
+name = "pocketale-shrink"
+description = "Builds game.utp from the files of a game."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+pocketale-analyze.workspace = true
+pocketale-gmdata.workspace = true
+pocketale-pack = { workspace = true, features = ["write"] }
+
+[dev-dependencies]
+png.workspace = true
+pocketale-gmdata = { workspace = true, features = ["test-writer"] }
+
+[lints]
+workspace = true
