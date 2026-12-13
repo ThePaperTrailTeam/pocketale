@@ -17,7 +17,7 @@ pub fn get(g: &mut Game, inst: i32, name: &str, index: Option<i64>) -> Result<Va
     }
     let room_speed = g.data.rooms.get(g.room).map_or(30, |r| r.speed) as f64;
     let i = g
-        .inst(inst)
+        .inst_any(inst)
         .ok_or_else(|| format!("{name}: the instance {inst} does not exist"))?;
     let sprite = g
         .data
@@ -156,7 +156,7 @@ pub fn set(
         ));
     }
     let i = g
-        .inst_mut(inst)
+        .inst_any_mut(inst)
         .ok_or_else(|| format!("{name}: the instance {inst} does not exist"))?;
     let r = real(&v)?;
     match name {

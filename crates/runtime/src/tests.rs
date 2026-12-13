@@ -330,3 +330,21 @@ fn a_room_with_no_views_gives_views_of_the_room_size() {
     assert_eq!(g.state.view[0], [0.0, 0.0, 320.0, 240.0]);
     assert!(!g.state.view_enabled);
 }
+
+#[test]
+fn a_destroyed_instance_keeps_its_variables_until_the_frame_ends() {
+    let mut g = game();
+    g.start();
+    let id = g.create(0.0, 0.0, 0);
+    g.destroy(id);
+    assert!(crate::vars::set(&mut g, id, "x", None, Value::Real(5.0)).is_ok());
+    assert_eq!(
+        crate::vars::get(&mut g, id, "x", None),
+        Ok(Value::Real(5.0))
+    );
+    g.step();
+    assert!(
+        crate::vars::get(&mut g, id, "x", None).is_err(),
+        "the frame end removes it"
+    );
+}
