@@ -398,6 +398,7 @@ dependencies = [
  "pocketale-gmdata",
  "pocketale-pack",
  "pocketale-runtime",
+ "pocketale-shrink",
 ]
 
 [[package]]

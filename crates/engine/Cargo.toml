@@ -19,6 +19,7 @@ pocketale-runtime.workspace = true
 
 [dev-dependencies]
 pocketale-pack = { workspace = true, features = ["write"] }
+pocketale-shrink.workspace = true
 
 [lints]
 workspace = true

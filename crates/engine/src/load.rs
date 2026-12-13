@@ -6,11 +6,13 @@
 //! of the chunks that other sections replace (texture pages, audio) stays
 //! zero.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use pocketale_gmdata::{Chunk, Form};
-use pocketale_pack::{Kind, Pack, graphics::Graphics};
+use pocketale_pack::{Kind, Pack, graphics::Graphics, sound};
 use pocketale_runtime::GameData;
+
+use crate::mixer::Clip;
 
 #[derive(Debug)]
 pub enum LoadError {
@@ -93,19 +95,58 @@ pub fn rebuild(pack: &Pack<'_>) -> Result<(Vec<u8>, Vec<Chunk>), LoadError> {
 pub struct Loaded {
     pub data: GameData,
     pub graphics: Graphics,
+    /// The samples and the volume of each sound, by sound index.
+    pub clips: Vec<Option<(Clip, f32)>>,
+}
+
+/// Decodes the SFX section. Returns the samples and the volume of each
+/// sound, by sound index, and sets the length of each sound in `data`.
+pub fn clips(pack: &Pack<'_>, data: &mut GameData) -> Result<Vec<Option<(Clip, f32)>>, LoadError> {
+    let Some(bytes) = pack.section(Kind::SOUND).map_err(LoadError::Pack)? else {
+        return Ok(vec![None; data.sounds.len()]);
+    };
+    let encoded = sound::decode_section(&bytes).ok_or(LoadError::Damaged(Kind::SOUND))?;
+    let mut decoded: Vec<Option<Arc<[f32]>>> = vec![None; encoded.len()];
+    let mut out = Vec::with_capacity(data.sounds.len());
+    for (i, snd) in data.sounds.iter().enumerate() {
+        let clip = usize::try_from(snd.audio).ok().and_then(|a| {
+            if decoded.get(a)?.is_none() {
+                decoded[a] = Some(encoded[a].decode()?.into());
+            }
+            decoded[a].clone()
+        });
+        if let Some(samples) = &clip {
+            data.sound_len[i] = Some(samples.len() as f64 / sound::RATE as f64);
+        }
+        out.push(clip.map(|samples| {
+            (
+                Clip {
+                    rate: sound::RATE,
+                    samples,
+                },
+                snd.volume,
+            )
+        }));
+    }
+    Ok(out)
 }
 
 pub fn load(file: &[u8]) -> Result<Loaded, LoadError> {
     let pack = Pack::parse(file).map_err(LoadError::Pack)?;
     let (buf, chunks) = rebuild(&pack)?;
     let form = Form { data: &buf, chunks };
-    let data = GameData::load(&form).map_err(|e| LoadError::Game(e.to_string()))?;
+    let mut data = GameData::load(&form).map_err(|e| LoadError::Game(e.to_string()))?;
+    let clips = clips(&pack, &mut data)?;
     let gfx_bytes = pack
         .section(Kind::GRAPHICS)
         .map_err(LoadError::Pack)?
         .ok_or(LoadError::MissingSection(Kind::GRAPHICS))?;
     let graphics = Graphics::decode(&gfx_bytes).ok_or(LoadError::Damaged(Kind::GRAPHICS))?;
-    Ok(Loaded { data, graphics })
+    Ok(Loaded {
+        data,
+        graphics,
+        clips,
+    })
 }
 
 #[cfg(test)]
@@ -160,5 +201,55 @@ mod tests {
             rebuild(&p),
             Err(LoadError::MissingSection(Kind::ROOMS))
         ));
+    }
+
+    fn sound(name: &str, audio: i32, volume: f32) -> pocketale_gmdata::audio::Sound {
+        pocketale_gmdata::audio::Sound {
+            name: name.into(),
+            flags: 0,
+            file_name: String::new(),
+            volume,
+            pitch: 1.0,
+            group: 0,
+            audio,
+        }
+    }
+
+    #[test]
+    fn clips_follow_the_audio_index_of_each_sound() {
+        let tone: Vec<f32> = (0..2400).map(|i| (i as f32 * 0.1).sin() * 0.5).collect();
+        let enc = pocketale_shrink::sound::encode(&tone, 24_000).unwrap();
+        let mut w = PackWriter::new([0; 32]);
+        w.add(Kind::SOUND, &sound::encode_section(&[enc])).unwrap();
+        let file = w.finish();
+        let p = Pack::parse(&file).unwrap();
+        let mut data = GameData {
+            sounds: vec![
+                sound("a", 0, 0.5),
+                sound("music", -1, 1.0),
+                sound("b", 0, 1.0),
+            ],
+            sound_len: vec![None; 3],
+            ..Default::default()
+        };
+        let c = clips(&p, &mut data).unwrap();
+        let (a, vol) = c[0].clone().unwrap();
+        assert_eq!((a.samples.len(), vol), (2400, 0.5));
+        assert!(c[1].is_none());
+        // Two sounds that use one entry share its samples.
+        assert!(Arc::ptr_eq(&a.samples, &c[2].as_ref().unwrap().0.samples));
+        assert_eq!(data.sound_len, vec![Some(0.1), None, Some(0.1)]);
+    }
+
+    #[test]
+    fn no_sound_section_gives_no_clips() {
+        let file = PackWriter::new([0; 32]).finish();
+        let p = Pack::parse(&file).unwrap();
+        let mut data = GameData {
+            sounds: vec![sound("a", 0, 1.0)],
+            sound_len: vec![None],
+            ..Default::default()
+        };
+        assert!(clips(&p, &mut data).unwrap()[0].is_none());
     }
 }
