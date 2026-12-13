@@ -31,14 +31,25 @@ game.
 
 ## Status
 
-pocketale is at the start of the work. Phase 1 of 4 is built.
+pocketale is not finished. The numbers below come from a GOG macOS copy
+(`game.ios`, bytecode 16).
 
 | Phase | Part | State |
 |-------|------|-------|
-| 1 | Analyzer: reads `data.win` and the music, and prints a size report | Built. Tested on synthetic files only. |
-| 2 | Shrinker: writes the compact `game.utp` file | Not started |
-| 3 | Engine: runs `game.utp` on Windows, macOS, and Linux | Not started |
-| 4 | Verification: compares frames with the original and checks the size | Not started |
+| 1 | Analyzer | Built. Reads every chunk of a real copy with no error. |
+| 2 | Shrinker | Graphics, text, code, rooms and objects are in `game.utp`. Sound effects and music are not. |
+| 3 | Engine | The VM decodes all 892,575 instructions of a real copy. The window draws and plays the opening rooms. Most of the game is not checked yet. |
+| 4 | Verification | Not started. |
+
+Size now, with no audio:
+
+| File | Bytes |
+|------|-------|
+| `game.utp` | 7,941,236 |
+| `pocketale-engine` (macOS, release) | 688,912 |
+| **Total** | **8,630,148** of 10,485,760 |
+
+The graphics (5,756,204 bytes) are over their budget of 3,145,728 bytes.
 
 ## What it does
 
@@ -59,10 +70,15 @@ The sum of the categories is always equal to the size of the input.
 
 ```sh
 pocketale analyze "path/to/Undertale"
+pocketale shrink "path/to/Undertale" out
+pocketale-engine out/game.utp
 ```
 
-The folder must hold `data.win`. The tool reads each `.ogg` file in the same
-folder as music.
+The folder must hold `data.win`, `game.ios` or `game.unx`. The tool reads
+each `.ogg` file in the same folder as music.
+
+`pocketale run <folder> --headless --frames N` runs the game with no window
+and lists the built-in functions that the runtime does not have yet.
 
 ## How it works
 
@@ -98,6 +114,11 @@ The tests build their own synthetic game files. No test needs the game.
 |------|---------------|
 | `crates/gmdata` | The reader of `data.win` and of Ogg Vorbis lengths. |
 | `crates/analyze` | The size report, the duplicates, and the assets with no reference. |
+| `crates/pack` | The `game.utp` format, with a reader in pure Rust. |
+| `crates/shrink` | Builds `game.utp`. |
+| `crates/vm` | Decodes and runs the GameMaker bytecode. |
+| `crates/runtime` | Instances, events, rooms and the built-in functions. |
+| `crates/engine` | The window: draws the frames and reads the keys. |
 | `crates/cli` | The `pocketale` command. |
 | `budget.toml` | The size budget of a build, in bytes. |
 | `scripts` | The script that draws the logo and the banner. |
