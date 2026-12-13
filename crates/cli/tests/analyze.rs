@@ -93,3 +93,16 @@ fn shrink_writes_game_utp_and_reports_its_size() {
     assert!(total.ends_with(&size.to_string()), "{total}");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn headless_run_reports_errors_of_a_game_with_no_rooms() {
+    let dir = temp_folder("run");
+    let mut data = b"FORM".to_vec();
+    data.extend_from_slice(&0u32.to_le_bytes());
+    fs::write(dir.join("data.win"), &data).unwrap();
+    let (ok, out, err) = run(&["run", dir.to_str().unwrap(), "--headless", "--frames", "2"]);
+    assert!(ok, "{err}");
+    assert!(out.contains("missing built-in functions: 0"), "{out}");
+    assert!(out.contains("room 0 does not exist"), "{out}");
+    let _ = fs::remove_dir_all(&dir);
+}

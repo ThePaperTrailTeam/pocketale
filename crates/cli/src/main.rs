@@ -39,6 +39,17 @@ enum Command {
         /// The folder for game.utp. The command makes it if it does not exist.
         out: PathBuf,
     },
+    /// Runs the game with no window and prints what the runtime misses.
+    Run {
+        /// The game folder, with data.win (or game.ios, game.unx).
+        folder: PathBuf,
+        /// The number of frames to run.
+        #[arg(long, default_value_t = 300)]
+        frames: u64,
+        /// Run with no window. This is the only mode so far.
+        #[arg(long)]
+        headless: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -46,6 +57,11 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Analyze { folder } => analyze(&folder),
         Command::Shrink { folder, out } => shrink(&folder, &out),
+        Command::Run {
+            folder,
+            frames,
+            headless,
+        } => run_game(&folder, frames, headless),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -131,5 +147,45 @@ fn shrink(folder: &Path, out: &Path) -> Result<(), String> {
     print!("{report}");
     println!();
     println!("wrote {} ({} bytes)", target.display(), file.len());
+    Ok(())
+}
+
+fn run_game(folder: &Path, frames: u64, headless: bool) -> Result<(), String> {
+    if !headless {
+        return Err("only --headless is supported so far".into());
+    }
+    let data_path = find_data(folder)?;
+    let data =
+        fs::read(&data_path).map_err(|e| format!("cannot read {}: {e}", data_path.display()))?;
+    let form = pocketale_gmdata::Form::parse(&data).map_err(|e| e.to_string())?;
+    let game_data = pocketale_runtime::GameData::load(&form).map_err(|e| e.to_string())?;
+    let mut game = pocketale_runtime::Game::new(game_data);
+    game.start();
+    let mut room = game.room;
+    println!("frame 0: room {room}");
+    for f in 0..frames {
+        if game.ended {
+            println!("frame {f}: the game ended");
+            break;
+        }
+        game.step();
+        if game.room != room {
+            room = game.room;
+            println!("frame {}: room {room}", f + 1);
+        }
+    }
+    println!();
+    println!("instances: {}", game.instances.len());
+    println!("draw commands in the last frame: {}", game.draw.len());
+    let mut missing: Vec<(&String, &u64)> = game.missing.iter().collect();
+    missing.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    println!("missing built-in functions: {}", missing.len());
+    for (name, n) in missing {
+        println!("  {name} ({n} calls)");
+    }
+    println!("errors: {}", game.errors.len());
+    for e in game.errors.iter().take(20) {
+        println!("  {e}");
+    }
     Ok(())
 }

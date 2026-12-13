@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 pocketale-analyze.workspace = true
+pocketale-gmdata.workspace = true
+pocketale-runtime.workspace = true
 pocketale-shrink.workspace = true
 clap.workspace = true
 serde.workspace = true

@@ -306,6 +306,8 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "pocketale-analyze",
+ "pocketale-gmdata",
+ "pocketale-runtime",
  "pocketale-shrink",
  "serde",
  "toml",
