@@ -283,3 +283,20 @@ fn instances_made_at_run_time_get_new_ids_and_run_create() {
     g.destroy(id);
     assert!(g.inst(id).is_none());
 }
+
+#[test]
+fn platform_queries_return_strings() {
+    let mut g = game();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let lang = crate::builtins::call(&mut g, ctx, "os_get_language", &[])
+        .unwrap()
+        .unwrap();
+    let region = crate::builtins::call(&mut g, ctx, "os_get_region", &[])
+        .unwrap()
+        .unwrap();
+    assert!(matches!(lang, Value::Str(_)));
+    assert!(matches!(region, Value::Str(_)));
+}

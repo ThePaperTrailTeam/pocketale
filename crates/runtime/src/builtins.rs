@@ -782,12 +782,13 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         "audio_sound_get_track_position" => zero(),
 
         // Platform functions with no effect in this build.
+        // The build reports an English system in the United States.
+        "os_get_language" => Ok(Value::str("en")),
+        "os_get_region" => Ok(Value::str("US")),
         "window_set_caption"
         | "window_set_fullscreen"
         | "window_set_position"
         | "window_center"
-        | "os_get_language"
-        | "os_get_region"
         | "os_is_paused"
         | "steam_initialised"
         | "psn_init_np_libs"
