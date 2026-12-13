@@ -406,6 +406,7 @@ impl Game {
     /// Runs one frame in the order of GameMaker 1.4.
     pub fn step(&mut self) {
         self.draw.clear();
+        self.state.audio.cmds.clear();
         self.perform_all(ev::STEP, ev::STEP_BEGIN);
         self.alarms();
         self.keyboard_events();
@@ -415,6 +416,16 @@ impl Game {
         self.draw_frame();
         self.animate();
         self.instances.retain(|i| i.alive);
+        let speed = self
+            .data
+            .rooms
+            .get(self.room)
+            .map_or(30, |r| r.speed)
+            .max(1);
+        let lens = &self.data.sound_len;
+        self.state.audio.advance(1.0 / speed as f64, |s| {
+            lens.get(s as usize).copied().flatten()
+        });
         self.keys.pressed.clear();
         self.keys.released.clear();
         self.frame += 1;

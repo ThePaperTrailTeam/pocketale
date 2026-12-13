@@ -193,6 +193,7 @@ fn game() -> Game {
         backgrounds: Vec::new(),
         fonts: Vec::new(),
         sounds: Vec::new(),
+        sound_len: Vec::new(),
         scripts: Vec::new(),
     })
 }
@@ -385,4 +386,37 @@ fn the_room_colour_comes_first_and_tiles_follow_their_depth() {
         })
         .collect();
     assert_eq!(xs, [2.0, 1.0], "the tile with the larger depth draws first");
+}
+
+#[test]
+fn a_played_sound_ends_after_its_length_in_frames() {
+    let mut g = game();
+    g.data.sound_len = vec![Some(0.1)];
+    g.start();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let call = |g: &mut Game, name: &str, args: &[Value]| {
+        crate::builtins::call(g, ctx, name, args).unwrap().unwrap()
+    };
+    let voice = call(
+        &mut g,
+        "audio_play_sound",
+        &[Value::Real(0.0), Value::Real(1.0), Value::Real(0.0)],
+    );
+    assert_eq!(
+        call(&mut g, "audio_is_playing", std::slice::from_ref(&voice)),
+        Value::Real(1.0)
+    );
+    // At 30 frames in one second, 0.1 s is 3 frames.
+    for _ in 0..2 {
+        g.step();
+    }
+    assert_eq!(
+        call(&mut g, "audio_is_playing", std::slice::from_ref(&voice)),
+        Value::Real(1.0)
+    );
+    g.step();
+    assert_eq!(call(&mut g, "audio_is_playing", &[voice]), Value::Real(0.0));
 }

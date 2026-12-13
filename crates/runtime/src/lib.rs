@@ -2,6 +2,7 @@
 //! functions. The renderer and the mixer read the draw commands and the
 //! sounds that play.
 
+pub mod audio;
 pub mod builtins;
 pub mod data;
 pub mod draw;

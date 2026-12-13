@@ -744,42 +744,46 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
 
         // Audio: the runtime records what plays. The mixer reads it.
         "audio_play_sound" => (|| {
-            let id = g.state.next_sound;
-            g.state.next_sound += 1;
-            g.state.playing.insert(
-                id,
-                (int(a, 0)? as i32, a.get(2).is_some_and(|v| v.truthy())),
-            );
-            real(id as f64)
+            let looping = a.get(2).is_some_and(|v| v.truthy());
+            real(g.state.audio.play(int(a, 0)? as i32, looping) as f64)
         })(),
         "audio_stop_sound" => int(a, 0).map(|s| {
-            let s = s as i32;
-            g.state.playing.retain(|id, (snd, _)| *id != s && *snd != s);
+            g.state.audio.stop(s as i32);
             Value::Real(0.0)
         }),
         "audio_stop_all" => {
-            g.state.playing.clear();
+            g.state.audio.stop_all();
             zero()
         }
-        "audio_is_playing" => int(a, 0).map(|s| {
-            let s = s as i32;
-            Value::bool(
-                g.state
-                    .playing
-                    .iter()
-                    .any(|(id, (snd, _))| *id == s || *snd == s),
-            )
-        }),
-        "audio_sound_gain"
-        | "audio_sound_pitch"
-        | "audio_pause_sound"
-        | "audio_resume_sound"
-        | "audio_pause_all"
-        | "audio_resume_all"
-        | "audio_channel_num"
-        | "audio_sound_set_track_position" => zero(),
-        "audio_sound_get_gain" | "audio_sound_get_pitch" => real(1.0),
-        "audio_sound_get_track_position" => zero(),
+        "audio_is_playing" => int(a, 0).map(|s| Value::bool(g.state.audio.is_playing(s as i32))),
+        "audio_sound_gain" => (|| {
+            let ms = a.get(2).map_or(Ok(0.0), |_| num(a, 2))?;
+            g.state.audio.set_gain(int(a, 0)? as i32, num(a, 1)?, ms);
+            zero()
+        })(),
+        "audio_sound_pitch" => (|| {
+            g.state.audio.set_pitch(int(a, 0)? as i32, num(a, 1)?);
+            zero()
+        })(),
+        "audio_pause_sound" | "audio_resume_sound" => (|| {
+            let paused = name == "audio_pause_sound";
+            g.state.audio.pause(Some(int(a, 0)? as i32), paused);
+            zero()
+        })(),
+        "audio_pause_all" | "audio_resume_all" => {
+            g.state.audio.pause(None, name == "audio_pause_all");
+            zero()
+        }
+        "audio_channel_num" => zero(),
+        "audio_sound_set_track_position" => (|| {
+            g.state.audio.seek(int(a, 0)? as i32, num(a, 1)?);
+            zero()
+        })(),
+        "audio_sound_get_gain" => int(a, 0).map(|s| Value::Real(g.state.audio.gain(s as i32))),
+        "audio_sound_get_pitch" => int(a, 0).map(|s| Value::Real(g.state.audio.pitch(s as i32))),
+        "audio_sound_get_track_position" => {
+            int(a, 0).map(|s| Value::Real(g.state.audio.position(s as i32)))
+        }
 
         // Platform functions with no effect in this build.
         "string_width" | "string_height" => {

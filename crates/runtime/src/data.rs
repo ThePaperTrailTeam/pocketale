@@ -4,6 +4,7 @@ use std::rc::Rc;
 
 use pocketale_gmdata::{
     Form, Game,
+    audio::Sound,
     graphics::{self, Font, SingleImage, Sprite},
     world::{self, Object, RoomData},
 };
@@ -17,7 +18,9 @@ pub struct GameData {
     pub sprites: Vec<Sprite>,
     pub backgrounds: Vec<SingleImage>,
     pub fonts: Vec<Font>,
-    pub sounds: Vec<String>,
+    pub sounds: Vec<Sound>,
+    /// The length of each sound in seconds, when the loader knows it.
+    pub sound_len: Vec<Option<f64>>,
     /// The code index of each script, by script index (SCPT).
     pub scripts: Vec<i32>,
 }
@@ -32,7 +35,8 @@ impl GameData {
             sprites: game.sprites,
             backgrounds: game.backgrounds,
             fonts: graphics::read_fonts_full(form)?,
-            sounds: game.sounds.into_iter().map(|s| s.name).collect(),
+            sound_len: vec![None; game.sounds.len()],
+            sounds: game.sounds,
             scripts: read_scripts(form)?,
         })
     }

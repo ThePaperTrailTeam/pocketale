@@ -51,9 +51,7 @@ pub struct State {
     pub next_file: i32,
     /// The open ini file: name and sections of keys.
     pub ini: Option<(String, IniSections)>,
-    /// Sounds that play: sound instance ID to (sound, looping).
-    pub playing: HashMap<i32, (i32, bool)>,
-    pub next_sound: i32,
+    pub audio: crate::audio::Audio,
     pub view: [[f64; 4]; 8],
     pub view_enabled: bool,
     pub view_visible: [bool; 8],
@@ -66,7 +64,6 @@ impl State {
             colour: 0xFF_FFFF,
             next_map: 0,
             next_file: 1,
-            next_sound: 1,
             ..Default::default()
         }
     }
