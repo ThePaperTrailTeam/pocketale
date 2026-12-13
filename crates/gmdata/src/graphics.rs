@@ -21,6 +21,11 @@ pub struct Sprite {
     pub name: String,
     pub width: u32,
     pub height: u32,
+    /// The bounding box margins: left, right, bottom, top.
+    pub margins: [i32; 4],
+    pub bbox_mode: u32,
+    pub origin_x: i32,
+    pub origin_y: i32,
     /// The offsets of the page items, one for each frame.
     pub frames: Vec<usize>,
     /// True for a special sprite of later GameMaker versions.
@@ -46,6 +51,11 @@ pub fn read_sprites(form: &Form<'_>) -> Result<Vec<Sprite>, Error> {
             let name = r.string_ptr(at, "SPRT name")?.to_owned();
             let width = r.u32(at + 4, "SPRT width")?;
             let height = r.u32(at + 8, "SPRT height")?;
+            let m = |k: usize| r.i32(at + 12 + k * 4, "SPRT margins");
+            let margins = [m(0)?, m(1)?, m(2)?, m(3)?];
+            let bbox_mode = r.u32(at + 40, "SPRT bounding box mode")?;
+            let origin_x = r.i32(at + 48, "SPRT origin")?;
+            let origin_y = r.i32(at + 52, "SPRT origin")?;
             let special = r.i32(at + 56, "SPRT frame count")? == -1;
             let frames = if special {
                 Vec::new()
@@ -56,6 +66,10 @@ pub fn read_sprites(form: &Form<'_>) -> Result<Vec<Sprite>, Error> {
                 name,
                 width,
                 height,
+                margins,
+                bbox_mode,
+                origin_x,
+                origin_y,
                 frames,
                 special,
             })
@@ -116,9 +130,14 @@ mod tests {
         w.u32(spr);
         w.u32(2);
         w.u32(2);
-        for _ in 0..11 {
+        for m in [1, 2, 3, 4] {
+            w.i32(m);
+        }
+        for _ in 0..5 {
             w.u32(0);
         }
+        w.i32(7); // origin x
+        w.i32(8); // origin y
         w.u32(2);
         w.u32(items[0]);
         w.u32(items[1]);
@@ -159,6 +178,8 @@ mod tests {
         assert_eq!(sprites[0].name, "spr_dot");
         assert_eq!(sprites[0].frames, [items[0] as usize, items[1] as usize]);
         assert!(!sprites[0].special);
+        assert_eq!(sprites[0].margins, [1, 2, 3, 4]);
+        assert_eq!((sprites[0].origin_x, sprites[0].origin_y), (7, 8));
 
         let bgs = read_backgrounds(&form).unwrap();
         assert_eq!(
