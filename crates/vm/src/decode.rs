@@ -115,10 +115,13 @@ pub enum Instr {
         a: Type,
         b: Type,
     },
-    /// Pops a value into a variable.
+    /// Pops a value into a variable. With `int_first` (`pop.i.v`), the
+    /// value is on top of the stack, above the instance and the index.
+    /// Otherwise it is below them.
     Pop {
         var: VarRef,
         value: Type,
+        int_first: bool,
     },
     /// `pop.e.v` with int16: swaps stack items for array writes. `extra` is
     /// the low byte of the instruction.
@@ -293,6 +296,7 @@ pub fn decode(
                     Instr::Pop {
                         var: var_ref(refs, at, operand, low as i16)?,
                         value: t2()?,
+                        int_first: t1()? == Type::Int32,
                     }
                 }
             }
@@ -451,10 +455,28 @@ mod tests {
                     kind: VarKind::Normal,
                     instance: -1
                 },
-                value: Type::Var
+                value: Type::Var,
+                int_first: false,
             }
         );
         assert_eq!(d[2].addr, 16);
+    }
+
+    #[test]
+    fn pop_i_v_takes_the_value_first() {
+        // pop.i.v self.x: the low nibble is the type int32 (2).
+        let code = bytes(&[0x45_52_FF_FF, 0xA000_0000]);
+        let mut refs = HashMap::new();
+        refs.insert(0, Ref::Variable(3));
+        let d = decode(&code, 0, code.len(), &refs).unwrap();
+        assert!(matches!(
+            d[0].instr,
+            Instr::Pop {
+                value: Type::Var,
+                int_first: true,
+                ..
+            }
+        ));
     }
 
     #[test]

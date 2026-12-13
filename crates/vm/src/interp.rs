@@ -463,7 +463,11 @@ impl<H: Host + ?Sized> Frame<'_, H> {
                     let v = self.read(var)?;
                     self.push(v, Type::Var);
                 }
-                Instr::Pop { var, value } => self.write(var, *value, false)?,
+                Instr::Pop {
+                    var,
+                    value,
+                    int_first,
+                } => self.write(var, *value, *int_first)?,
                 Instr::PopSwap { extra } => {
                     let e1 = self.pop()?;
                     let e2 = self.pop()?;

@@ -40,6 +40,7 @@ fn alarm(v: usize, i: i32) -> Vec<Instr> {
                 instance: -1,
             },
             value: Type::Int16,
+            int_first: false,
         },
     ]
 }
@@ -54,6 +55,7 @@ fn game() -> Game {
         Instr::Pop {
             var: var(0),
             value: Type::Int16,
+            int_first: false,
         },
         Instr::PushInt16(2),
     ];
@@ -76,6 +78,7 @@ fn game() -> Game {
                 Instr::Pop {
                     var: var(0),
                     value: Type::Var,
+                    int_first: false,
                 },
             ],
         ),
@@ -95,6 +98,7 @@ fn game() -> Game {
                 Instr::Pop {
                     var: var(1),
                     value: Type::Var,
+                    int_first: false,
                 },
             ],
         ),

@@ -253,11 +253,13 @@ fn loop_with_a_local_variable() {
             Instr::Pop {
                 var: l,
                 value: Type::Int16,
+                int_first: false,
             },
             Instr::PushInt16(1),
             Instr::Pop {
                 var: g,
                 value: Type::Int16,
+                int_first: false,
             },
             // 4: loop head
             Instr::PushVar {
@@ -287,6 +289,7 @@ fn loop_with_a_local_variable() {
             Instr::Pop {
                 var: l,
                 value: Type::Var,
+                int_first: false,
             },
             Instr::PushVar {
                 var: g,
@@ -301,6 +304,7 @@ fn loop_with_a_local_variable() {
             Instr::Pop {
                 var: g,
                 value: Type::Var,
+                int_first: false,
             },
             Instr::B(-12), // to 4
             // 17
@@ -324,6 +328,7 @@ fn write_to_an_object_sets_every_instance() {
             Instr::Pop {
                 var: var(0, 5),
                 value: Type::Int16,
+                int_first: false,
             },
             Instr::PushVar {
                 var: var(0, 5),
@@ -356,6 +361,7 @@ fn array_elements_in_two_dimensions() {
             Instr::Pop {
                 var: arr,
                 value: Type::Int16,
+                int_first: false,
             },
             // return a[2, 1]
             Instr::PushInt16(-1),
@@ -368,6 +374,59 @@ fn array_elements_in_two_dimensions() {
         ],
     )]);
     assert_eq!(run0(&mut h).unwrap(), Value::Real(4.0));
+}
+
+#[test]
+fn pop_with_the_value_on_top_writes_an_array_element() {
+    // a[3] += 2, as the compiler writes it: instance and index, a copy of
+    // them for the read, then the sum on top for `pop.i.v`.
+    let arr = VarRef {
+        var: 0,
+        kind: VarKind::Array,
+        instance: -1,
+    };
+    let mut h = host(vec![code(
+        "t",
+        vec![
+            Instr::PushInt16(5),
+            Instr::PushInt16(-1),
+            Instr::PushInt16(3),
+            Instr::Pop {
+                var: arr,
+                value: Type::Int16,
+                int_first: false,
+            },
+            Instr::PushInt16(-1),
+            Instr::PushInt16(3),
+            Instr::Dup {
+                ty: Type::Int32,
+                extra: 1,
+            },
+            Instr::PushVar {
+                var: arr,
+                scope: 0xC0,
+            },
+            Instr::PushInt16(2),
+            Instr::Bin {
+                op: BinOp::Add,
+                a: Type::Var,
+                b: Type::Int16,
+            },
+            Instr::Pop {
+                var: arr,
+                value: Type::Var,
+                int_first: true,
+            },
+            Instr::PushInt16(-1),
+            Instr::PushInt16(3),
+            Instr::PushVar {
+                var: arr,
+                scope: 0xC0,
+            },
+            Instr::Ret(Type::Var),
+        ],
+    )]);
+    assert_eq!(run0(&mut h).unwrap(), Value::Real(7.0));
 }
 
 #[test]
@@ -387,6 +446,7 @@ fn arrays_are_copied_on_write() {
             Instr::Pop {
                 var: arr,
                 value: Type::Int16,
+                int_first: false,
             },
             // l = a (a copy), then a[0] = 2, then return l[0]
             Instr::PushVar {
@@ -396,6 +456,7 @@ fn arrays_are_copied_on_write() {
             Instr::Pop {
                 var: l,
                 value: Type::Var,
+                int_first: false,
             },
             Instr::PushInt16(2),
             Instr::PushInt16(-1),
@@ -403,6 +464,7 @@ fn arrays_are_copied_on_write() {
             Instr::Pop {
                 var: arr,
                 value: Type::Int16,
+                int_first: false,
             },
             Instr::PushInt16(-7),
             Instr::PushInt16(0),
@@ -480,6 +542,7 @@ fn with_runs_the_body_for_each_instance() {
             Instr::Pop {
                 var: x,
                 value: Type::Var,
+                int_first: false,
             },
             Instr::PopEnv(Some(-4)), // to 2
             Instr::PushVar {
@@ -592,6 +655,7 @@ fn global_target_reads_a_global() {
             Instr::Pop {
                 var: var(1, GLOBAL as i16),
                 value: Type::Int16,
+                int_first: false,
             },
             Instr::PushVar {
                 var: var(1, GLOBAL as i16),
