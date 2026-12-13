@@ -3,6 +3,16 @@
 Each entry gives the date, the decision, and the reason. The newest entry
 is first.
 
+## 2026-12-13: The instruments are fitted to each track
+
+**Decision.** The shrinker builds the instruments of each track from the
+sound of that track, on the user's computer. It does not use one synth for
+all tracks.
+
+**Reason.** One synth makes every track sound the same. Fitted instruments
+cost more bytes, but they stay inside the music budget of 1.5 MiB and sound
+closer to each track.
+
 ## 2026-12-13: The music is note data, played by a small synth
 
 **Decision.** The shrinker converts each music track to notes on the
