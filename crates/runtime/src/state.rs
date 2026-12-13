@@ -46,6 +46,8 @@ pub struct State {
     pub next_map: i32,
     /// Files that the game writes. The key is the file name.
     pub files: BTreeMap<String, String>,
+    /// The names of the files that changed since the host last saved them.
+    pub files_changed: std::collections::BTreeSet<String>,
     /// Open text files: handle to (name, lines, read position, write mode).
     pub open_files: HashMap<i32, (String, Vec<String>, usize, bool)>,
     pub next_file: i32,
@@ -58,6 +60,18 @@ pub struct State {
 }
 
 impl State {
+    /// Writes a file and marks it as changed.
+    pub fn write_file(&mut self, name: String, content: String) {
+        self.files_changed.insert(name.clone());
+        self.files.insert(name, content);
+    }
+
+    /// Removes a file and marks it as changed. Returns its content.
+    pub fn remove_file(&mut self, name: &str) -> Option<String> {
+        self.files_changed.insert(name.to_string());
+        self.files.remove(name)
+    }
+
     pub fn new() -> State {
         State {
             alpha: 1.0,

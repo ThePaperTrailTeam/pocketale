@@ -58,12 +58,12 @@ pub fn call(g: &mut Game, _ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
     Some(match name {
         "file_exists" => Ok(Value::bool(st.files.contains_key(&text(a, 0)))),
         "file_delete" => {
-            st.files.remove(&text(a, 0));
+            st.remove_file(&text(a, 0));
             zero()
         }
         "file_rename" => {
-            if let Some(v) = st.files.remove(&text(a, 0)) {
-                st.files.insert(text(a, 1), v);
+            if let Some(v) = st.remove_file(&text(a, 0)) {
+                st.write_file(text(a, 1), v);
             }
             zero()
         }
@@ -94,7 +94,7 @@ pub fn call(g: &mut Game, _ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             if let Some((name, lines, _, write)) = st.open_files.remove(&(h as i32))
                 && write
             {
-                st.files.insert(name, lines.join("\r\n"));
+                st.write_file(name, lines.join("\r\n"));
             }
             Value::Real(0.0)
         }),
@@ -164,7 +164,7 @@ pub fn call(g: &mut Game, _ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             let out = st.ini.take().map(|(name, s)| (name, write_ini(&s)));
             if let Some((name, s)) = out {
                 if !name.is_empty() {
-                    st.files.insert(name, s.clone());
+                    st.write_file(name, s.clone());
                 }
                 Ok(Value::str(&s))
             } else {

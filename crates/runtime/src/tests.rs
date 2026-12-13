@@ -831,3 +831,32 @@ fn an_instance_follows_a_relative_path_and_stops_at_its_end() {
     let i = g.inst(id).unwrap();
     assert_eq!((i.x, i.path_index), (60.0, -1.0));
 }
+
+#[test]
+fn written_and_deleted_files_are_marked_as_changed() {
+    let mut g = game();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let call = |g: &mut Game, name: &str, args: &[Value]| {
+        crate::builtins::call(g, ctx, name, args).unwrap().unwrap();
+    };
+    call(&mut g, "ini_open", &[Value::str("config.ini")]);
+    call(
+        &mut g,
+        "ini_write_real",
+        &[
+            Value::str("General"),
+            Value::str("Volume"),
+            Value::Real(1.0),
+        ],
+    );
+    call(&mut g, "ini_close", &[]);
+    assert!(g.state.files.contains_key("config.ini"));
+    assert!(g.state.files_changed.contains("config.ini"));
+    g.state.files_changed.clear();
+    call(&mut g, "file_delete", &[Value::str("config.ini")]);
+    assert!(!g.state.files.contains_key("config.ini"));
+    assert!(g.state.files_changed.contains("config.ini"));
+}
