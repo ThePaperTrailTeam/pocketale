@@ -3,6 +3,7 @@
 mod budget;
 mod keys;
 mod play;
+mod verify;
 
 use std::{
     fs,
@@ -52,6 +53,19 @@ enum Command {
         #[arg(long)]
         headless: bool,
     },
+    /// Checks a build: the size limit, the sections, the music, and a short
+    /// run with no errors. The exit code is not zero when a check fails.
+    Verify {
+        /// The folder with game.utp.
+        out: PathBuf,
+        /// The engine binary. The default is pocketale-engine next to this
+        /// command.
+        #[arg(long)]
+        engine: Option<PathBuf>,
+        /// The frames of the run.
+        #[arg(long, default_value_t = 900)]
+        frames: u64,
+    },
     /// Plays game.utp with no window: presses keys from a script, prints
     /// the rooms, and writes frames as PNG files.
     Play {
@@ -86,6 +100,22 @@ fn main() -> ExitCode {
             frames,
             headless,
         } => run_game(&folder, frames, headless),
+        Command::Verify {
+            out,
+            engine,
+            frames,
+        } => (|| {
+            let budget = Budget::parse(BUDGET_TOML)?;
+            let engine = match engine {
+                Some(e) => e,
+                None => {
+                    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+                    let name = format!("pocketale-engine{}", std::env::consts::EXE_SUFFIX);
+                    exe.with_file_name(name)
+                }
+            };
+            verify::verify(&out, &engine, &budget, frames)
+        })(),
         Command::Play {
             file,
             frames,
