@@ -278,6 +278,55 @@ impl Game {
         self.perform_all(ev::OTHER, ev::OTHER_ROOM_START);
     }
 
+    /// Moves each view that follows an object, so the first instance of the
+    /// object stays inside the borders of the view. The view stays inside
+    /// the room.
+    fn follow_views(&mut self) {
+        let (rw, rh) = self
+            .data
+            .rooms
+            .get(self.room)
+            .map_or((0.0, 0.0), |r| (r.width as f64, r.height as f64));
+        for k in 0..8 {
+            let v = self.state.room.views[k];
+            if !v.visible || v.object < 0 {
+                continue;
+            }
+            // An index of 100000 or more is an instance ID.
+            let target = if v.object >= 100_000 {
+                self.inst(v.object).filter(|i| i.alive)
+            } else {
+                self.instances
+                    .iter()
+                    .find(|i| i.alive && self.data.is_a(i.object, v.object))
+            };
+            let Some(t) = target else {
+                continue;
+            };
+            let [x0, y0, w, h] = v.view;
+            let follow = |pos: f64, start: f64, size: f64, border: f64, speed: f64, room: f64| {
+                let border = border.min(size / 2.0);
+                let mut s = start;
+                if pos - border < s {
+                    s = pos - border;
+                } else if pos + border > s + size {
+                    s = pos + border - size;
+                }
+                if speed >= 0.0 {
+                    s = s.clamp(start - speed, start + speed);
+                }
+                if s + size > room {
+                    s = room - size;
+                }
+                s.max(0.0)
+            };
+            let x = follow(t.x, x0, w, v.hborder, v.hspeed, rw);
+            let y = follow(t.y, y0, h, v.vborder, v.vspeed, rh);
+            self.state.room.views[k].view[0] = x;
+            self.state.room.views[k].view[1] = y;
+        }
+    }
+
     /// Leaves the current room for `next`.
     fn change_room(&mut self, next: usize) {
         self.perform_all(ev::OTHER, ev::OTHER_ROOM_END);
@@ -393,6 +442,7 @@ impl Game {
         self.perform_all(ev::STEP, ev::STEP_NORMAL);
         self.move_instances();
         self.perform_all(ev::STEP, ev::STEP_END);
+        self.follow_views();
         self.draw_frame();
         self.animate();
         self.instances.retain(|i| i.alive);

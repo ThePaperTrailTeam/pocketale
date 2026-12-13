@@ -485,3 +485,38 @@ fn view_and_background_variables_read_back_what_the_game_wrote() {
     assert_eq!(get(&mut g, "room_speed", None), Value::Real(60.0));
     assert!(g.state.room.backgrounds[2].visible);
 }
+
+#[test]
+fn a_view_follows_its_object_inside_the_borders_and_the_room() {
+    let mut g = game();
+    g.start();
+    g.state.room.view_enabled = true;
+    let v = &mut g.state.room.views[0];
+    v.visible = true;
+    v.view = [0.0, 0.0, 100.0, 100.0];
+    v.object = 0;
+    v.hborder = 20.0;
+    v.vborder = 20.0;
+    v.hspeed = -1.0;
+    v.vspeed = -1.0;
+    let id = g.instances[0].id;
+    let place = |g: &mut Game, x: f64, y: f64| {
+        let i = g.inst_mut(id).unwrap();
+        i.x = x;
+        i.y = y;
+    };
+    place(&mut g, 200.0, 50.0);
+    g.step();
+    // The step event can move the instance, so the test reads its place.
+    let x = g.inst(id).unwrap().x;
+    assert_eq!(&g.state.room.views[0].view[..2], &[x + 20.0 - 100.0, 0.0]);
+    // The room is 320 wide, so the view stops at 220.
+    place(&mut g, 315.0, 50.0);
+    g.step();
+    assert_eq!(g.state.room.views[0].view[0], 220.0);
+    // With a speed limit, the view moves 5 pixels in one frame.
+    g.state.room.views[0].hspeed = 5.0;
+    place(&mut g, 10.0, 50.0);
+    g.step();
+    assert_eq!(g.state.room.views[0].view[0], 215.0);
+}
