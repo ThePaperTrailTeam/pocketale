@@ -382,13 +382,65 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             }
             Value::Real(0.0)
         }),
-        "action_set_motion" | "action_move" => (|| {
+        "action_set_motion" => (|| {
             let (d, s) = (num(a, 0)?, num(a, 1)?);
             if let Some(i) = g.inst_mut(ctx.self_id) {
                 i.set_motion(s, d);
             }
             zero()
         })(),
+        "action_move" => (|| {
+            // The first argument is nine characters, one for each arrow of
+            // the action: down-left, down, down-right, left, stop, right,
+            // up-left, up, up-right. The action picks one marked arrow.
+            const DIRS: [Option<f64>; 9] = [
+                Some(225.0),
+                Some(270.0),
+                Some(315.0),
+                Some(180.0),
+                None,
+                Some(0.0),
+                Some(135.0),
+                Some(90.0),
+                Some(45.0),
+            ];
+            let marks = text(a, 0);
+            let speed = num(a, 1)?;
+            let picks: Vec<usize> = marks
+                .chars()
+                .take(9)
+                .enumerate()
+                .filter(|(_, c)| *c == '1')
+                .map(|(i, _)| i)
+                .collect();
+            if picks.is_empty() {
+                return zero();
+            }
+            let k = picks[(g.state.rng.float() * picks.len() as f64) as usize % picks.len()];
+            if let Some(i) = g.inst_mut(ctx.self_id) {
+                match DIRS[k] {
+                    Some(d) => i.set_motion(speed, d),
+                    None => i.set_motion(0.0, i.direction()),
+                }
+            }
+            zero()
+        })(),
+        "move_snap" => (|| {
+            let (h, v) = (num(a, 0)?, num(a, 1)?);
+            if let Some(i) = g.inst_mut(ctx.self_id) {
+                if h > 0.0 {
+                    i.x = (i.x / h).round() * h;
+                }
+                if v > 0.0 {
+                    i.y = (i.y / v).round() * v;
+                }
+            }
+            zero()
+        })(),
+        "action_set_relative" => {
+            g.state.relative = a.first().is_some_and(|v| v.truthy());
+            zero()
+        }
         "action_set_friction" => num(a, 0).map(|f| {
             if let Some(i) = g.inst_mut(ctx.self_id) {
                 i.friction = f;
@@ -405,9 +457,15 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         })(),
         "action_move_to" => (|| {
             let (x, y) = (num(a, 0)?, num(a, 1)?);
+            let relative = g.state.relative;
             if let Some(i) = g.inst_mut(ctx.self_id) {
-                i.x = x;
-                i.y = y;
+                if relative {
+                    i.x += x;
+                    i.y += y;
+                } else {
+                    i.x = x;
+                    i.y = y;
+                }
             }
             zero()
         })(),

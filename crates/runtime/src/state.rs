@@ -52,6 +52,8 @@ pub struct State {
     /// The open ini file: name and sections of keys.
     pub ini: Option<(String, IniSections)>,
     pub audio: crate::audio::Audio,
+    /// The relative flag of the drag and drop actions.
+    pub relative: bool,
     pub room: crate::roomstate::RoomState,
 }
 

@@ -669,3 +669,35 @@ fn hsv_colours_and_shapes_make_draw_commands() {
     ));
     assert!(matches!(g.draw[1], DrawCmd::Line { colour: 255, .. }));
 }
+
+#[test]
+fn action_move_reads_its_arrows_and_move_snap_rounds() {
+    let mut g = game();
+    g.start();
+    let id = g.instances[0].id;
+    let ctx = pocketale_vm::Ctx {
+        self_id: id,
+        other_id: id,
+    };
+    // Only the arrow "up" (the eighth) is marked.
+    crate::builtins::call(
+        &mut g,
+        ctx,
+        "action_move",
+        &[Value::str("000000010"), Value::Real(3.0)],
+    )
+    .unwrap()
+    .unwrap();
+    let i = g.inst(id).unwrap();
+    assert!((i.vspeed + 3.0).abs() < 1e-9 && i.hspeed.abs() < 1e-9);
+    g.inst_mut(id).unwrap().x = 27.0;
+    crate::builtins::call(
+        &mut g,
+        ctx,
+        "move_snap",
+        &[Value::Real(20.0), Value::Real(0.0)],
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(g.inst(id).unwrap().x, 20.0);
+}
