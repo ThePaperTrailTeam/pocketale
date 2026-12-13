@@ -54,6 +54,25 @@ pub fn play(
         if f == 1
             && let Some(r) = goto
         {
+            // POCKETALE_SET="name=value,..." sets global variables before
+            // the jump, for a room that needs them.
+            if let Ok(list) = std::env::var("POCKETALE_SET") {
+                for pair in list.split(',') {
+                    let Some((n, v)) = pair.split_once('=') else {
+                        continue;
+                    };
+                    let id = game.data.program.vars.iter().find_map(|x| match x.slot {
+                        pocketale_vm::Slot::Global(id) if &*x.name == n => Some(id),
+                        _ => None,
+                    });
+                    let value = v
+                        .parse::<f64>()
+                        .map_or_else(|_| pocketale_vm::Value::str(v), pocketale_vm::Value::Real);
+                    if let Some(id) = id {
+                        game.globals.insert(id, value);
+                    }
+                }
+            }
             game.pending_room = Some(r);
         }
         game.step();
