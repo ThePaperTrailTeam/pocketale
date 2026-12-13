@@ -106,6 +106,65 @@ pub fn read_fonts(form: &Form<'_>) -> Result<Vec<SingleImage>, Error> {
     read_single(form, b"FONT", 28, "FONT entry")
 }
 
+/// One glyph of a font: its character, its rectangle inside the font image,
+/// and how far the pen moves after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Glyph {
+    pub ch: u16,
+    pub x: u16,
+    pub y: u16,
+    pub w: u16,
+    pub h: u16,
+    pub shift: i16,
+    pub offset: i16,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Font {
+    pub name: String,
+    pub page_item: Option<usize>,
+    pub scale: [f32; 2],
+    pub glyphs: Vec<Glyph>,
+}
+
+/// FONT with its glyphs (GameMaker 1.4, bytecode 16). After the page item
+/// pointer at offset 28: `f32` scale x, `f32` scale y, then a pointer list
+/// of glyphs at offset 40. A glyph: `u16` character, `u16` x, y, width,
+/// height, `i16` shift, `i16` offset, then a kerning list (`u16` count).
+pub fn read_fonts_full(form: &Form<'_>) -> Result<Vec<Font>, Error> {
+    let Some(chunk) = form.chunk(b"FONT") else {
+        return Ok(Vec::new());
+    };
+    let r = Reader::new(form.data);
+    let w = "FONT entry";
+    r.ptr_list(chunk.offset, "FONT list")?
+        .into_iter()
+        .map(|at| {
+            let glyphs = r
+                .ptr_list(at + 40, "FONT glyphs")?
+                .into_iter()
+                .map(|g| {
+                    Ok(Glyph {
+                        ch: r.u16(g, "FONT glyph")?,
+                        x: r.u16(g + 2, "FONT glyph")?,
+                        y: r.u16(g + 4, "FONT glyph")?,
+                        w: r.u16(g + 6, "FONT glyph")?,
+                        h: r.u16(g + 8, "FONT glyph")?,
+                        shift: r.i16(g + 10, "FONT glyph")?,
+                        offset: r.i16(g + 12, "FONT glyph")?,
+                    })
+                })
+                .collect::<Result<Vec<_>, Error>>()?;
+            Ok(Font {
+                name: r.string_ptr(at, w)?.to_owned(),
+                page_item: r.ptr(at + 28, w)?,
+                scale: [r.f32(at + 32, w)?, r.f32(at + 36, w)?],
+                glyphs,
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -192,5 +251,63 @@ mod tests {
         let fonts = read_fonts(&form).unwrap();
         assert_eq!(fonts[0].name, "fnt_small");
         assert_eq!(fonts[0].page_item, Some(items[2] as usize));
+    }
+
+    #[test]
+    fn reads_the_glyphs_of_a_font() {
+        let mut w = FormWriter::new();
+        w.begin_chunk(b"STRG");
+        w.u32(0);
+        let name = w.string("fnt_test");
+        w.end_chunk();
+        let items = write_tpag(&mut w, &[(0, 0, 16, 8, 0)]);
+        w.begin_chunk(b"FONT");
+        let slots = w.ptr_list(1);
+        let at = w.pos();
+        w.patch(slots[0], at);
+        w.u32(name);
+        w.u32(name);
+        for _ in 0..3 {
+            w.u32(0);
+        }
+        w.u16(32);
+        w.u8(0);
+        w.u8(0);
+        w.u32(127);
+        w.u32(items[0]);
+        w.f32(1.0);
+        w.f32(1.0);
+        let glyphs = w.ptr_list(2);
+        for (slot, ch) in glyphs.iter().zip(*b"AB") {
+            let g = w.pos();
+            w.patch(*slot, g);
+            w.u16(ch as u16);
+            w.u16((ch - b'A') as u16 * 8);
+            w.u16(0);
+            w.u16(7);
+            w.u16(8);
+            w.i16(8);
+            w.i16(0);
+            w.u16(0); // no kerning
+        }
+        w.end_chunk();
+        let data = w.finish();
+        let form = Form::parse(&data).unwrap();
+        let fonts = read_fonts_full(&form).unwrap();
+        assert_eq!(fonts[0].name, "fnt_test");
+        assert_eq!(fonts[0].page_item, Some(items[0] as usize));
+        assert_eq!(fonts[0].glyphs.len(), 2);
+        assert_eq!(
+            fonts[0].glyphs[1],
+            Glyph {
+                ch: b'B' as u16,
+                x: 8,
+                y: 0,
+                w: 7,
+                h: 8,
+                shift: 8,
+                offset: 0
+            }
+        );
     }
 }
