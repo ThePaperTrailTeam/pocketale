@@ -4,7 +4,7 @@
 
 ### A big game in a small pocket
 
-_Shrink your own copy of a game to a build that is smaller than 10 MiB, for Windows, macOS, and Linux._
+_A tool that shrinks your own copy of Undertale to a playable build that is smaller than 10 MiB, for Windows, macOS, and Linux._
 
 ![Rust](https://img.shields.io/badge/rust-2dd4bf?style=for-the-badge&logo=rust&logoColor=151821)
 ![Windows](https://img.shields.io/badge/windows-6bdc9e?style=for-the-badge&logo=windows&logoColor=151821)
@@ -19,8 +19,8 @@ _Shrink your own copy of a game to a build that is smaller than 10 MiB, for Wind
 
 ## Overview
 
-**pocketale** makes a small build of Undertale from the files of a copy
-that you own. The Windows Steam build is about 155 MiB. The goal is a build
+**pocketale** is a tool for Undertale. It makes a small build of the game
+from the files of a copy that you own. The Windows Steam build is about 155 MiB. The goal is a build
 that is smaller than 10,485,760 bytes and plays from start to end. The
 graphics, the text and the game logic are the same as the original. The
 sound effects are Opus. The music is the notes of each track, played by one
