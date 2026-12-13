@@ -14,6 +14,10 @@ use crate::{Error, Form, reader::Reader};
 
 /// The flag that marks a sound of the new audio system.
 pub const FLAG_REGULAR: u32 = 0x64;
+/// The flag that marks a sound with its data in AUDO.
+pub const FLAG_EMBEDDED: u32 = 0x1;
+/// The flag that marks a sound with compressed data in AUDO.
+pub const FLAG_COMPRESSED: u32 = 0x2;
 
 /// One AUDO entry.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -35,6 +39,23 @@ pub struct Sound {
     pub group: i32,
     /// The index of the AUDO entry, or -1 for an external file.
     pub audio: i32,
+}
+
+impl Sound {
+    /// The index of the AUDO entry of this sound. A sound with no AUDO data
+    /// streams from the file `file_name` next to the data file, whatever
+    /// its audio index is.
+    pub fn audo(&self) -> Option<usize> {
+        if self.flags & (FLAG_EMBEDDED | FLAG_COMPRESSED) == 0 {
+            return None;
+        }
+        usize::try_from(self.audio).ok()
+    }
+
+    /// True if the sound streams from a file next to the data file.
+    pub fn streams(&self) -> bool {
+        self.flags & (FLAG_EMBEDDED | FLAG_COMPRESSED) == 0
+    }
 }
 
 pub fn read_audio(form: &Form<'_>) -> Result<Vec<AudioData>, Error> {
@@ -148,6 +169,26 @@ mod tests {
         assert_eq!(sounds[0].group, 0);
         assert_eq!(sounds[0].audio, 0);
         assert_eq!(sounds[1].audio, -1);
+        assert_eq!(sounds[0].audo(), Some(0));
+        assert_eq!(sounds[1].audo(), None);
+    }
+
+    #[test]
+    fn a_streamed_sound_has_no_audo_entry_whatever_its_index() {
+        let mut s = Sound {
+            name: "mus".into(),
+            flags: FLAG_REGULAR,
+            file_name: "mus.ogg".into(),
+            volume: 1.0,
+            pitch: 1.0,
+            group: 0,
+            audio: 3,
+        };
+        assert!(s.streams());
+        assert_eq!(s.audo(), None);
+        s.flags = FLAG_REGULAR | FLAG_COMPRESSED;
+        assert!(!s.streams());
+        assert_eq!(s.audo(), Some(3));
     }
 
     #[test]
