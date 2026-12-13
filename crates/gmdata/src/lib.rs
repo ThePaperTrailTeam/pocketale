@@ -14,6 +14,7 @@ pub mod gen8;
 pub mod graphics;
 pub mod ogg;
 pub mod reader;
+pub mod refs;
 pub mod room;
 pub mod strg;
 pub mod tpag;
