@@ -401,6 +401,45 @@ impl Builder {
                 .map(|p| view.apply(p));
                 self.quad(None, c, [[0.0; 2]; 4], rgba(*colour, *alpha));
             }
+            DrawCmd::Ellipse {
+                x1,
+                y1,
+                x2,
+                y2,
+                colour,
+                alpha,
+                outline,
+            } => {
+                let (cx, cy) = ((x1 + x2) / 2.0, (y1 + y2) / 2.0);
+                let (rx, ry) = (((x2 - x1) / 2.0).abs(), ((y2 - y1) / 2.0).abs());
+                let n = 24;
+                let pt = |i: usize, sx: f64, sy: f64| {
+                    let t = i as f64 / n as f64 * std::f64::consts::TAU;
+                    [cx + sx * t.cos(), cy + sy * t.sin()]
+                };
+                for i in 0..n {
+                    let (a, b) = (pt(i, rx, ry), pt(i + 1, rx, ry));
+                    let cmd = if *outline {
+                        DrawCmd::Line {
+                            x1: a[0],
+                            y1: a[1],
+                            x2: b[0],
+                            y2: b[1],
+                            width: 1.0,
+                            colour: *colour,
+                            alpha: *alpha,
+                        }
+                    } else {
+                        DrawCmd::Triangle {
+                            points: [cx, cy, a[0], a[1], b[0], b[1]],
+                            colour: *colour,
+                            alpha: *alpha,
+                            outline: false,
+                        }
+                    };
+                    self.add(assets, view, &cmd);
+                }
+            }
             DrawCmd::Triangle {
                 points: p,
                 colour,

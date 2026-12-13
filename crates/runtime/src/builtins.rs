@@ -355,6 +355,16 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         }
 
         // Keyboard.
+        "keyboard_key_press" => int(a, 0).map(|k| {
+            g.keys.down.insert(k as u32);
+            g.keys.pressed.insert(k as u32);
+            Value::Real(0.0)
+        }),
+        "keyboard_key_release" => int(a, 0).map(|k| {
+            g.keys.down.remove(&(k as u32));
+            g.keys.released.insert(k as u32);
+            Value::Real(0.0)
+        }),
         "keyboard_check" | "keyboard_check_direct" => {
             int(a, 0).map(|k| Value::bool(key_test(&g.keys.down, k)))
         }
@@ -470,6 +480,30 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             }
             zero()
         }
+        "date_current_datetime" => {
+            // Days since 30 December 1899, as GameMaker counts them.
+            let secs = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0.0, |d| d.as_secs_f64());
+            real(25_569.0 + secs / 86_400.0)
+        }
+        "room_set_persistent" => (|| {
+            let (r, p) = (int(a, 0)?, a.get(1).is_some_and(|v| v.truthy()));
+            if let Some(room) = usize::try_from(r)
+                .ok()
+                .and_then(|r| g.data.rooms.get_mut(r))
+            {
+                room.persistent = p;
+            }
+            zero()
+        })(),
+        // This build has no Steam files and keeps its sprites.
+        "steam_file_exists" => Ok(Value::bool(false)),
+        "steam_file_write_file"
+        | "steam_file_delete"
+        | "sprite_delete"
+        | "sprite_replace"
+        | "sprite_collision_mask" => zero(),
         "game_restart" => {
             g.restart = true;
             zero()
@@ -792,6 +826,65 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
                 zero()
             })()
         }
+        // The gradient forms draw in their first colour.
+        "draw_rectangle_color" | "draw_rectangle_colour" => (|| {
+            g.draw.push(DrawCmd::Rect {
+                x1: num(a, 0)?,
+                y1: num(a, 1)?,
+                x2: num(a, 2)?,
+                y2: num(a, 3)?,
+                colour: int(a, 4)? as u32,
+                alpha: g.state.alpha,
+                outline: a.get(8).is_some_and(|v| v.truthy()),
+            });
+            zero()
+        })(),
+        "draw_line_width_color" | "draw_line_width_colour" => (|| {
+            g.draw.push(DrawCmd::Line {
+                x1: num(a, 0)?,
+                y1: num(a, 1)?,
+                x2: num(a, 2)?,
+                y2: num(a, 3)?,
+                width: num(a, 4)?,
+                colour: int(a, 5)? as u32,
+                alpha: g.state.alpha,
+            });
+            zero()
+        })(),
+        "draw_triangle_color" | "draw_triangle_colour" => (|| {
+            g.draw.push(DrawCmd::Triangle {
+                points: [
+                    num(a, 0)?,
+                    num(a, 1)?,
+                    num(a, 2)?,
+                    num(a, 3)?,
+                    num(a, 4)?,
+                    num(a, 5)?,
+                ],
+                colour: int(a, 6)? as u32,
+                alpha: g.state.alpha,
+                outline: a.get(9).is_some_and(|v| v.truthy()),
+            });
+            zero()
+        })(),
+        "draw_ellipse_color" | "draw_ellipse_colour" | "draw_ellipse" => (|| {
+            let (x1, y1, x2, y2) = (num(a, 0)?, num(a, 1)?, num(a, 2)?, num(a, 3)?);
+            let (colour, outline) = if name == "draw_ellipse" {
+                (g.state.colour, a.get(4).is_some_and(|v| v.truthy()))
+            } else {
+                (int(a, 4)? as u32, a.get(6).is_some_and(|v| v.truthy()))
+            };
+            g.draw.push(DrawCmd::Ellipse {
+                x1,
+                y1,
+                x2,
+                y2,
+                colour,
+                alpha: g.state.alpha,
+                outline,
+            });
+            zero()
+        })(),
         "draw_rectangle" => (|| {
             g.draw.push(DrawCmd::Rect {
                 x1: num(a, 0)?,

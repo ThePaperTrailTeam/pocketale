@@ -895,3 +895,37 @@ fn background_parts_and_stretched_backgrounds_make_draw_commands() {
         }
     ));
 }
+
+#[test]
+fn the_last_built_ins_press_keys_change_rooms_and_report_no_steam_files() {
+    let mut g = game();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let r = |v: f64| Value::Real(v);
+    let call = |g: &mut Game, name: &str, args: &[Value]| {
+        crate::builtins::call(g, ctx, name, args).unwrap().unwrap()
+    };
+    call(&mut g, "keyboard_key_press", &[r(90.0)]);
+    assert!(g.keys.down.contains(&90) && g.keys.pressed.contains(&90));
+    call(&mut g, "keyboard_key_release", &[r(90.0)]);
+    assert!(!g.keys.down.contains(&90) && g.keys.released.contains(&90));
+    call(&mut g, "room_set_persistent", &[r(1.0), r(1.0)]);
+    assert!(g.data.rooms[1].persistent);
+    assert_eq!(
+        call(&mut g, "steam_file_exists", &[Value::str("file0")]),
+        r(0.0)
+    );
+    // A date after the year 2020: more than 43,831 days.
+    let Value::Real(d) = call(&mut g, "date_current_datetime", &[]) else {
+        panic!("a number was expected");
+    };
+    assert!(d > 43_831.0);
+    call(
+        &mut g,
+        "draw_ellipse_color",
+        &[0.0, 0.0, 4.0, 2.0, 255.0, 0.0, 0.0].map(r),
+    );
+    assert!(matches!(g.draw[0], DrawCmd::Ellipse { colour: 255, .. }));
+}
