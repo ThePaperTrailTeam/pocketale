@@ -82,7 +82,17 @@ fn shrink_writes_game_utp_and_reports_its_size() {
     data.extend_from_slice(&[1, 2, 3, 4]);
     fs::write(dir.join("data.win"), &data).unwrap();
     let out = dir.join("out");
-    let (ok, stdout, err) = run(&["shrink", dir.to_str().unwrap(), out.to_str().unwrap()]);
+    // The synthetic file is not a known version, so the command refuses it.
+    let (ok, _, err) = run(&["shrink", dir.to_str().unwrap(), out.to_str().unwrap()]);
+    assert!(!ok);
+    assert!(err.contains("--force"), "{err}");
+    assert!(!out.join("game.utp").exists());
+    let (ok, stdout, err) = run(&[
+        "shrink",
+        dir.to_str().unwrap(),
+        out.to_str().unwrap(),
+        "--force",
+    ]);
     assert!(ok, "{err}");
     let size = fs::metadata(out.join("game.utp")).unwrap().len();
     assert!(stdout.contains(&format!("({size} bytes)")), "{stdout}");

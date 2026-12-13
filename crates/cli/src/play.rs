@@ -81,6 +81,41 @@ pub fn play(
             println!("global.{n} = {v:?}");
         }
     }
+    if let Ok(who) = std::env::var("POCKETALE_TOUCH") {
+        let name_of = |o: i32| {
+            game.data
+                .objects
+                .get(o as usize)
+                .map_or("?", |o| o.name.as_str())
+        };
+        for a in game
+            .instances
+            .iter()
+            .filter(|i| i.alive && name_of(i.object) == who)
+        {
+            println!(
+                "{who} at ({}, {}) bbox {:?}",
+                a.x,
+                a.y,
+                pocketale_runtime::collide::bbox(&game, a.id)
+            );
+            for b in game.instances.iter().filter(|b| b.alive && b.id != a.id) {
+                if pocketale_runtime::collide::instances(&game, a.id, b.id) {
+                    println!(
+                        "  touches {} at ({}, {}) solid {} bbox {:?} scale ({}, {}) angle {}",
+                        name_of(b.object),
+                        b.x,
+                        b.y,
+                        b.solid,
+                        pocketale_runtime::collide::bbox(&game, b.id),
+                        b.image_xscale,
+                        b.image_yscale,
+                        b.image_angle
+                    );
+                }
+            }
+        }
+    }
     if std::env::var_os("POCKETALE_INSTANCES").is_some() {
         for i in game.instances.iter().filter(|i| i.alive) {
             let name = game

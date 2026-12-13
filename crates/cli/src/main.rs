@@ -41,6 +41,10 @@ enum Command {
         folder: PathBuf,
         /// The folder for game.utp. The command makes it if it does not exist.
         out: PathBuf,
+        /// Continue with a data file that pocketale does not know, at your
+        /// own risk.
+        #[arg(long)]
+        force: bool,
     },
     /// Runs the game with no window and prints what the runtime misses.
     Run {
@@ -94,7 +98,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Analyze { folder } => analyze(&folder),
-        Command::Shrink { folder, out } => shrink(&folder, &out),
+        Command::Shrink { folder, out, force } => shrink(&folder, &out, force),
         Command::Run {
             folder,
             frames,
@@ -196,10 +200,23 @@ fn analyze(folder: &Path) -> Result<(), String> {
     Ok(())
 }
 
-fn shrink(folder: &Path, out: &Path) -> Result<(), String> {
+fn shrink(folder: &Path, out: &Path, force: bool) -> Result<(), String> {
     let data_path = find_data(folder)?;
     let data =
         fs::read(&data_path).map_err(|e| format!("cannot read {}: {e}", data_path.display()))?;
+    let hash = pocketale_analyze::dupes::hash(&data);
+    match pocketale_shrink::known::known(&hash) {
+        Some(v) => println!("input: {v}"),
+        None if force => println!("input: a version that pocketale does not know (--force)"),
+        None => {
+            let hex: String = hash.iter().map(|b| format!("{b:02x}")).collect();
+            return Err(format!(
+                "{} has the SHA-256 hash {hex}, and pocketale does not know this version. \
+                 Use --force to continue at your own risk.",
+                data_path.display()
+            ));
+        }
+    }
     let music = read_music(folder)?;
     let (file, report) = pocketale_shrink::build(&data, &music)
         .map_err(|e| format!("{}: {e}", data_path.display()))?;
