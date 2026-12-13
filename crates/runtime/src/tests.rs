@@ -300,3 +300,25 @@ fn platform_queries_return_strings() {
     assert!(matches!(lang, Value::Str(_)));
     assert!(matches!(region, Value::Str(_)));
 }
+
+#[test]
+fn surface_size_is_the_window_size() {
+    let mut g = game();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let w = crate::builtins::call(&mut g, ctx, "surface_get_width", &[Value::Real(-1.0)])
+        .unwrap()
+        .unwrap();
+    assert_eq!(w, Value::Real(640.0));
+    let e = crate::builtins::call(
+        &mut g,
+        ctx,
+        "variable_global_exists",
+        &[Value::str("nothing")],
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(e, Value::Real(0.0));
+}

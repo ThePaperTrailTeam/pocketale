@@ -782,6 +782,18 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         "audio_sound_get_track_position" => zero(),
 
         // Platform functions with no effect in this build.
+        // Surfaces. The application surface is the 640x480 window image.
+        "surface_get_width" => real(640.0),
+        "surface_get_height" => real(480.0),
+        "variable_global_exists" => {
+            let name = text(a, 0);
+            let prog = g.data.program.clone();
+            let set = prog.vars.iter().any(|v| {
+                v.name.as_ref() == name.as_str()
+                    && matches!(v.slot, pocketale_vm::Slot::Global(id) if g.globals.contains_key(&id))
+            });
+            Ok(Value::bool(set))
+        }
         // The build reports an English system in the United States.
         "os_get_language" => Ok(Value::str("en")),
         "os_get_region" => Ok(Value::str("US")),
