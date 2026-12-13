@@ -2,3 +2,13 @@
 //! 16).
 
 pub mod decode;
+pub mod interp;
+pub mod program;
+pub mod value;
+
+#[cfg(test)]
+mod tests;
+
+pub use interp::{Ctx, Host, VmError, run};
+pub use program::{Code, Func, Program, Slot, Var};
+pub use value::{Array, Value};
