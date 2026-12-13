@@ -1,6 +1,8 @@
 //! The pocketale command.
 
 mod budget;
+mod keys;
+mod play;
 
 use std::{
     fs,
@@ -50,6 +52,25 @@ enum Command {
         #[arg(long)]
         headless: bool,
     },
+    /// Plays game.utp with no window: presses keys from a script, prints
+    /// the rooms, and writes frames as PNG files.
+    Play {
+        /// The game.utp file.
+        file: PathBuf,
+        /// The number of frames to run.
+        #[arg(long, default_value_t = 300)]
+        frames: u64,
+        /// The key script, or @FILE to read it from a file. See the source
+        /// of the keys module for the format.
+        #[arg(long, default_value = "")]
+        keys: String,
+        /// The folder for the PNG frames.
+        #[arg(long)]
+        shots: Option<PathBuf>,
+        /// Write a frame each EVERY frames. 0 writes only the last frame.
+        #[arg(long, default_value_t = 0)]
+        every: u64,
+    },
 }
 
 fn main() -> ExitCode {
@@ -62,6 +83,13 @@ fn main() -> ExitCode {
             frames,
             headless,
         } => run_game(&folder, frames, headless),
+        Command::Play {
+            file,
+            frames,
+            keys,
+            shots,
+            every,
+        } => play::play(&file, frames, &keys, shots.as_deref(), every),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,

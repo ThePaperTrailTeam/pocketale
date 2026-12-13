@@ -1066,8 +1066,11 @@ name = "pocketale"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "png",
  "pocketale-analyze",
+ "pocketale-engine",
  "pocketale-gmdata",
+ "pocketale-pack",
  "pocketale-runtime",
  "pocketale-shrink",
  "serde",

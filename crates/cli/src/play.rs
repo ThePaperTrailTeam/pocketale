@@ -1,0 +1,105 @@
+//! `pocketale play`: runs game.utp with no window.
+
+use std::{fs, path::Path};
+
+use pocketale_engine::{
+    load,
+    quad::{Assets, Builder, HEIGHT, ViewMap, WIDTH},
+    soft,
+};
+use pocketale_runtime::Game;
+
+use crate::keys;
+
+pub fn play(
+    file: &Path,
+    frames: u64,
+    script: &str,
+    shots: Option<&Path>,
+    every: u64,
+) -> Result<(), String> {
+    let script = match script.strip_prefix('@') {
+        Some(path) => fs::read_to_string(path).map_err(|e| format!("cannot read {path}: {e}"))?,
+        None => script.to_string(),
+    };
+    let events = keys::parse(&script)?;
+    let bytes = fs::read(file).map_err(|e| format!("cannot read {}: {e}", file.display()))?;
+    let loaded = load::load(&bytes).map_err(|e| format!("{}: {e}", file.display()))?;
+    let tex = shots.map(|_| soft::Textures::new(&loaded.graphics));
+    if let Some(dir) = shots {
+        fs::create_dir_all(dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
+    }
+    let mut game = Game::new(loaded.data.clone());
+    game.start();
+    let mut room = game.room;
+    println!("frame 0: room {room} {}", room_name(&game));
+    let mut next = 0;
+    for f in 0..frames {
+        while let Some(e) = events.get(next).filter(|e| e.frame <= f) {
+            if e.down {
+                game.keys.down.insert(e.key);
+                game.keys.pressed.insert(e.key);
+            } else {
+                game.keys.down.remove(&e.key);
+                game.keys.released.insert(e.key);
+            }
+            next += 1;
+        }
+        if game.ended {
+            println!("frame {f}: the game ended");
+            break;
+        }
+        game.step();
+        if game.room != room {
+            room = game.room;
+            println!("frame {}: room {room} {}", f + 1, room_name(&game));
+        }
+        let last = f + 1 == frames;
+        if let (Some(dir), Some(tex)) = (shots, &tex)
+            && (last || (every > 0 && (f + 1) % every == 0))
+        {
+            let path = dir.join(format!("frame-{:06}.png", f + 1));
+            write_png(&path, &frame(&game, &loaded, tex))?;
+        }
+    }
+    println!();
+    println!("instances: {}", game.instances.len());
+    println!("missing built-in functions: {}", game.missing.len());
+    for (name, n) in &game.missing {
+        println!("  {name} ({n} calls)");
+    }
+    println!("errors: {}", game.errors.len());
+    for e in game.errors.iter().take(20) {
+        println!("  {e}");
+    }
+    Ok(())
+}
+
+fn room_name(g: &Game) -> &str {
+    g.data.rooms.get(g.room).map_or("", |r| r.name.as_str())
+}
+
+fn frame(game: &Game, loaded: &load::Loaded, tex: &soft::Textures) -> Vec<u8> {
+    let d = &loaded.data;
+    let assets = Assets::new(&loaded.graphics, &d.sprites, &d.backgrounds, &d.fonts);
+    let s = &game.state;
+    let view = if s.view_enabled && s.view_visible[0] {
+        ViewMap::of_view(s.view[0])
+    } else {
+        ViewMap::IDENTITY
+    };
+    let mut b = Builder::default();
+    for cmd in &game.draw {
+        b.add(&assets, &view, cmd);
+    }
+    soft::render(&b.batches, tex)
+}
+
+fn write_png(path: &Path, rgb: &[u8]) -> Result<(), String> {
+    let f = fs::File::create(path).map_err(|e| format!("cannot write {}: {e}", path.display()))?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(f), WIDTH as u32, HEIGHT as u32);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    let mut w = enc.write_header().map_err(|e| e.to_string())?;
+    w.write_image_data(rgb).map_err(|e| e.to_string())
+}

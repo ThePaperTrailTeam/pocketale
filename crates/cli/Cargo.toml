@@ -9,10 +9,13 @@ publish.workspace = true
 
 [dependencies]
 pocketale-analyze.workspace = true
+pocketale-engine.workspace = true
+pocketale-pack.workspace = true
 pocketale-gmdata.workspace = true
 pocketale-runtime.workspace = true
 pocketale-shrink.workspace = true
 clap.workspace = true
+png.workspace = true
 serde.workspace = true
 toml.workspace = true
 
