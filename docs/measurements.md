@@ -64,3 +64,33 @@ With 7,753.3 s of music to keep:
 
 The tool did not look for tracks that are slowed or pitched copies of other
 tracks.
+
+## First shrink (2026-12-13)
+
+`pocketale shrink` on the same copy, with no audio in `game.utp` yet.
+
+| Section  | Packed bytes | Unpacked bytes | Budget          |
+|----------|--------------|----------------|-----------------|
+| Graphics | 5,756,204    | 48,252,238     | 3,145,728       |
+| Text     | 724,747      | 2,858,260      | 1,048,576 for text, code and rooms together |
+| Code     | 754,026      | 5,596,344      |                 |
+| Rooms    | 427,896      | 4,507,028      |                 |
+| Objects  | 104,216      | 748,628        |                 |
+| Metadata | 173,987      | 2,154,852      |                 |
+| **File** | **7,941,236** |               |                 |
+
+Text, code, rooms and objects are still whole chunks, compressed with zstd.
+
+The graphics hold 5,715 unique images from 6,550 page items in 288 atlases.
+The atlases are 85.1 % full.
+
+| Atlases | Pixels     | Bytes after zstd                  |
+|---------|------------|-----------------------------------|
+| 8-bit   | 38,306,743 | 3,285,629                         |
+| 32-bit  | 2,250,584  | 2,517,946 (3,016,973 without the Paeth filter) |
+| 4-bit   | 1,377,082  | 29,155                            |
+| 2-bit   | 9,545      | 865                               |
+
+189 images have more than 256 colours. They are 5 % of the pixels and 44 %
+of the graphics bytes. A filter "same as the pixel above" on the 8-bit
+indexes made them larger (3,958,489 bytes), so the shrinker does not use it.
