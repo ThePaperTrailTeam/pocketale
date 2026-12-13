@@ -520,3 +520,25 @@ fn a_view_follows_its_object_inside_the_borders_and_the_room() {
     g.step();
     assert_eq!(g.state.room.views[0].view[0], 215.0);
 }
+
+#[test]
+fn a_background_scrolls_by_its_speed_and_draws_from_the_room_state() {
+    let mut g = game();
+    g.start();
+    let b = &mut g.state.room.backgrounds[0];
+    b.visible = true;
+    b.index = 0;
+    b.hspeed = 2.0;
+    b.htiled = true;
+    g.step();
+    g.step();
+    assert_eq!(g.state.room.backgrounds[0].x, 4.0);
+    assert!(g.draw.iter().any(|c| matches!(
+        c,
+        DrawCmd::Background {
+            background: 0,
+            tiled: [true, false],
+            ..
+        }
+    )));
+}

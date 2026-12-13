@@ -597,6 +597,8 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
                 xscale: 1.0,
                 yscale: 1.0,
                 alpha: 1.0,
+                colour: 0xFF_FFFF,
+                tiled: [false, false],
             });
             zero()
         })(),

@@ -36,6 +36,9 @@ pub enum DrawCmd {
         xscale: f64,
         yscale: f64,
         alpha: f64,
+        colour: u32,
+        /// Repeat the image across the view: horizontal, vertical.
+        tiled: [bool; 2],
     },
     BackgroundPart {
         background: i32,

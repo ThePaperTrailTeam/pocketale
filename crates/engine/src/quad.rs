@@ -288,24 +288,44 @@ impl Builder {
                 xscale,
                 yscale,
                 alpha,
+                colour,
+                tiled,
             } => {
                 let Some(item) = bg_item(assets, *background) else {
                     return;
                 };
                 let p = item.placement;
                 let full = [0.0, 0.0, p.bound_w as f32, p.bound_h as f32];
-                let at = [*x as f32, *y as f32];
-                self.item_part(
-                    assets,
-                    view,
-                    item,
-                    full,
-                    at,
-                    [*xscale as f32, *yscale as f32],
-                    0.0,
-                    at,
-                    rgba(0xFF_FFFF, *alpha),
-                );
+                let scale = [*xscale as f32, *yscale as f32];
+                let size = [full[2] * scale[0], full[3] * scale[1]];
+                // The part of the room that the window shows.
+                let seen = [view.x, view.y, WIDTH / view.sx, HEIGHT / view.sy];
+                let starts = |at: f32, size: f32, tiled: bool, from: f32, len: f32| {
+                    if !tiled || size <= 0.0 {
+                        return vec![at];
+                    }
+                    let first = at - ((at - from) / size).ceil() * size;
+                    let n = (len / size).ceil() as usize + 2;
+                    (0..n).map(|i| first + i as f32 * size).collect()
+                };
+                let xs = starts(*x as f32, size[0], tiled[0], seen[0], seen[2]);
+                let ys = starts(*y as f32, size[1], tiled[1], seen[1], seen[3]);
+                for &ty in &ys {
+                    for &tx in &xs {
+                        let at = [tx, ty];
+                        self.item_part(
+                            assets,
+                            view,
+                            item,
+                            full,
+                            at,
+                            scale,
+                            0.0,
+                            at,
+                            rgba(*colour, *alpha),
+                        );
+                    }
+                }
             }
             DrawCmd::BackgroundPart {
                 background,
@@ -563,6 +583,41 @@ mod tests {
         assert_eq!(v[2].pos, [12.0, 22.0]);
         assert_eq!(v[0].uv, [0.25, 0.25]);
         assert_eq!(v[2].uv, [0.75, 0.75]);
+    }
+
+    #[test]
+    fn a_tiled_background_covers_the_view_and_a_plain_one_draws_once() {
+        let g = graphics();
+        let bgs = [SingleImage {
+            name: "b".into(),
+            page_item: Some(500),
+        }];
+        let assets = Assets::new(&g, &[], &bgs, &[]);
+        let cmd = |tiled| DrawCmd::Background {
+            background: 0,
+            x: 2.0,
+            y: 0.0,
+            xscale: 1.0,
+            yscale: 1.0,
+            alpha: 1.0,
+            colour: 0xFF_FFFF,
+            tiled,
+        };
+        // The view shows 12 by 6 room pixels. The image is 6 by 6.
+        let view = ViewMap::of_view([0.0, 0.0, 12.0, 6.0]);
+        let mut plain = Builder::default();
+        plain.add(&assets, &view, &cmd([false, false]));
+        assert_eq!(plain.batches[0].vertices.len(), 6);
+        let mut tiled = Builder::default();
+        tiled.add(&assets, &view, &cmd([true, false]));
+        let lefts: Vec<f32> = tiled.batches[0]
+            .vertices
+            .chunks(6)
+            .map(|q| q[0].pos[0] / view.sx - 1.0)
+            .collect();
+        // Tiles start at -4, 2, 8 and 14: the first covers the left edge.
+        assert_eq!(lefts[..3], [-4.0, 2.0, 8.0]);
+        assert!(lefts.iter().all(|&x| x < 12.0 + 6.0));
     }
 
     #[test]

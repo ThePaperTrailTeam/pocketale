@@ -441,6 +441,7 @@ impl Game {
         self.keyboard_events();
         self.perform_all(ev::STEP, ev::STEP_NORMAL);
         self.move_instances();
+        self.scroll_backgrounds();
         self.perform_all(ev::STEP, ev::STEP_END);
         self.follow_views();
         self.draw_frame();
@@ -467,31 +468,39 @@ impl Game {
     /// The draw commands of the room itself: the colour, then the
     /// backgrounds that are behind (`foreground` false) or in front.
     fn room_backgrounds(&self, foreground: bool) -> Vec<DrawCmd> {
-        let Some(room) = self.data.rooms.get(self.room) else {
-            return Vec::new();
-        };
+        let r = &self.state.room;
         let mut out = Vec::new();
-        if !foreground && room.draw_background_color {
+        if !foreground && r.show_colour {
             out.push(DrawCmd::Clear {
-                colour: room.background_color & 0xFF_FFFF,
+                colour: r.colour,
                 alpha: 1.0,
             });
         }
-        for bg in room
+        for bg in r
             .backgrounds
             .iter()
-            .filter(|b| b.enabled && b.foreground == foreground && b.background >= 0)
+            .filter(|b| b.visible && b.foreground == foreground && b.index >= 0)
         {
             out.push(DrawCmd::Background {
-                background: bg.background,
-                x: bg.x as f64,
-                y: bg.y as f64,
-                xscale: 1.0,
-                yscale: 1.0,
-                alpha: 1.0,
+                background: bg.index,
+                x: bg.x,
+                y: bg.y,
+                xscale: bg.xscale,
+                yscale: bg.yscale,
+                alpha: bg.alpha,
+                colour: bg.blend,
+                tiled: [bg.htiled, bg.vtiled],
             });
         }
         out
+    }
+
+    /// Moves the backgrounds by their speed.
+    fn scroll_backgrounds(&mut self) {
+        for b in self.state.room.backgrounds.iter_mut() {
+            b.x += b.hspeed;
+            b.y += b.vspeed;
+        }
     }
 
     fn draw_frame(&mut self) {
