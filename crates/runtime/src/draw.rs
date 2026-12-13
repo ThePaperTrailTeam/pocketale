@@ -89,6 +89,12 @@ pub enum DrawCmd {
         alpha: f64,
         outline: bool,
     },
+    Triangle {
+        points: [f64; 6],
+        colour: Colour,
+        alpha: f64,
+        outline: bool,
+    },
     Clear {
         colour: Colour,
         alpha: f64,

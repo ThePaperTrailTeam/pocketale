@@ -135,6 +135,28 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
         "make_color_rgb" | "make_colour_rgb" => {
             (|| real(num(a, 0)? + num(a, 1)? * 256.0 + num(a, 2)? * 65536.0))()
         }
+        "make_color_hsv" | "make_colour_hsv" => (|| {
+            // Hue, saturation and value from 0 to 255.
+            let (h, sat, v) = (
+                num(a, 0)? / 255.0 * 360.0,
+                num(a, 1)? / 255.0,
+                num(a, 2)? / 255.0,
+            );
+            let c = v * sat;
+            let hp = (h % 360.0) / 60.0;
+            let x = c * (1.0 - (hp % 2.0 - 1.0).abs());
+            let (r, gg, b) = match hp as u32 {
+                0 => (c, x, 0.0),
+                1 => (x, c, 0.0),
+                2 => (0.0, c, x),
+                3 => (0.0, x, c),
+                4 => (x, 0.0, c),
+                _ => (c, 0.0, x),
+            };
+            let m = v - c;
+            let ch = |t: f64| ((t + m) * 255.0).round().clamp(0.0, 255.0);
+            real(ch(r) + ch(gg) * 256.0 + ch(b) * 65536.0)
+        })(),
         "merge_color" | "merge_colour" => (|| {
             let (c1, c2, t) = (int(a, 0)? as u32, int(a, 1)? as u32, num(a, 2)?);
             let ch = |c: u32, s: u32| ((c >> s) & 0xFF) as f64;
@@ -654,6 +676,64 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
                 width,
                 colour: g.state.colour,
                 alpha: g.state.alpha,
+            });
+            zero()
+        })(),
+        "draw_line_color" | "draw_line_colour" => (|| {
+            g.draw.push(DrawCmd::Line {
+                x1: num(a, 0)?,
+                y1: num(a, 1)?,
+                x2: num(a, 2)?,
+                y2: num(a, 3)?,
+                width: 1.0,
+                colour: int(a, 4)? as u32,
+                alpha: g.state.alpha,
+            });
+            zero()
+        })(),
+        "draw_point_color" | "draw_point_colour" | "draw_point" => (|| {
+            let (x, y) = (num(a, 0)?, num(a, 1)?);
+            let colour = if name == "draw_point" {
+                g.state.colour
+            } else {
+                int(a, 2)? as u32
+            };
+            g.draw.push(DrawCmd::Rect {
+                x1: x,
+                y1: y,
+                x2: x,
+                y2: y,
+                colour,
+                alpha: g.state.alpha,
+                outline: false,
+            });
+            zero()
+        })(),
+        "draw_roundrect" => (|| {
+            g.draw.push(DrawCmd::Rect {
+                x1: num(a, 0)?,
+                y1: num(a, 1)?,
+                x2: num(a, 2)?,
+                y2: num(a, 3)?,
+                colour: g.state.colour,
+                alpha: g.state.alpha,
+                outline: a.get(4).is_some_and(|v| v.truthy()),
+            });
+            zero()
+        })(),
+        "draw_triangle" => (|| {
+            g.draw.push(DrawCmd::Triangle {
+                points: [
+                    num(a, 0)?,
+                    num(a, 1)?,
+                    num(a, 2)?,
+                    num(a, 3)?,
+                    num(a, 4)?,
+                    num(a, 5)?,
+                ],
+                colour: g.state.colour,
+                alpha: g.state.alpha,
+                outline: a.get(6).is_some_and(|v| v.truthy()),
             });
             zero()
         })(),

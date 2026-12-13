@@ -634,3 +634,38 @@ fn a_collision_event_runs_and_a_solid_other_puts_the_instance_back() {
     assert_eq!(g.inst(a).unwrap().x, 11.0);
     assert_eq!(g.inst(b).unwrap().x, 12.0);
 }
+
+#[test]
+fn hsv_colours_and_shapes_make_draw_commands() {
+    let mut g = game();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let mut call = |name: &str, args: &[f64]| {
+        let a: Vec<Value> = args.iter().map(|&v| Value::Real(v)).collect();
+        crate::builtins::call(&mut g, ctx, name, &a)
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(
+        call("make_color_hsv", &[0.0, 255.0, 255.0]),
+        Value::Real(255.0)
+    );
+    assert_eq!(
+        call("make_color_hsv", &[0.0, 0.0, 255.0]),
+        Value::Real(16_777_215.0)
+    );
+    // A third of the way round is green: 255 * 256.
+    assert_eq!(
+        call("make_color_hsv", &[85.0, 255.0, 255.0]),
+        Value::Real(65_280.0)
+    );
+    call("draw_triangle", &[0.0, 0.0, 4.0, 0.0, 0.0, 4.0, 0.0]);
+    call("draw_line_color", &[0.0, 0.0, 4.0, 4.0, 255.0, 255.0]);
+    assert!(matches!(
+        g.draw[0],
+        DrawCmd::Triangle { outline: false, .. }
+    ));
+    assert!(matches!(g.draw[1], DrawCmd::Line { colour: 255, .. }));
+}

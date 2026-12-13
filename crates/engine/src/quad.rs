@@ -401,6 +401,37 @@ impl Builder {
                 .map(|p| view.apply(p));
                 self.quad(None, c, [[0.0; 2]; 4], rgba(*colour, *alpha));
             }
+            DrawCmd::Triangle {
+                points: p,
+                colour,
+                alpha,
+                outline,
+            } => {
+                let pts = [[p[0], p[1]], [p[2], p[3]], [p[4], p[5]]];
+                if *outline {
+                    for k in 0..3 {
+                        let (a, b) = (pts[k], pts[(k + 1) % 3]);
+                        let line = DrawCmd::Line {
+                            x1: a[0],
+                            y1: a[1],
+                            x2: b[0],
+                            y2: b[1],
+                            width: 1.0,
+                            colour: *colour,
+                            alpha: *alpha,
+                        };
+                        self.add(assets, view, &line);
+                    }
+                } else {
+                    let col = rgba(*colour, *alpha);
+                    let tri = pts.map(|q| Vertex {
+                        pos: view.apply([q[0] as f32, q[1] as f32]),
+                        uv: [0.0; 2],
+                        colour: col,
+                    });
+                    self.batch(None).extend(tri);
+                }
+            }
             DrawCmd::Circle {
                 x,
                 y,
@@ -620,6 +651,25 @@ mod tests {
         // Tiles start at -4, 2, 8 and 14: the first covers the left edge.
         assert_eq!(lefts[..3], [-4.0, 2.0, 8.0]);
         assert!(lefts.iter().all(|&x| x < 12.0 + 6.0));
+    }
+
+    #[test]
+    fn a_solid_triangle_is_three_vertices_and_an_outline_is_three_lines() {
+        let g = graphics();
+        let assets = Assets::new(&g, &[], &[], &[]);
+        let tri = |outline| DrawCmd::Triangle {
+            points: [0.0, 0.0, 4.0, 0.0, 0.0, 4.0],
+            colour: 0xFF,
+            alpha: 1.0,
+            outline,
+        };
+        let mut b = Builder::default();
+        b.add(&assets, &ViewMap::IDENTITY, &tri(false));
+        assert_eq!(b.batches[0].vertices.len(), 3);
+        assert_eq!(b.batches[0].vertices[1].pos, [4.0, 0.0]);
+        let mut b = Builder::default();
+        b.add(&assets, &ViewMap::IDENTITY, &tri(true));
+        assert_eq!(b.batches[0].vertices.len(), 18);
     }
 
     #[test]
