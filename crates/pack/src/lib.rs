@@ -13,6 +13,8 @@
 //! A table entry: 4-byte kind, `u32` codec (0 raw, 1 zstd), `u32` offset,
 //! `u32` packed length, `u32` unpacked length.
 
+pub mod graphics;
+
 use std::{fmt, io::Read};
 
 pub const MAGIC: [u8; 4] = *b"PTUP";
