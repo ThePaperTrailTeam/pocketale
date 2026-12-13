@@ -1010,3 +1010,22 @@ fn draw_getpixel_asks_the_screen_of_the_host_and_sees_the_frame_before() {
     assert_eq!(c, r(1021.0));
     assert!(g.screen.is_some(), "the screen goes back after the call");
 }
+
+#[test]
+fn surfaces_do_not_exist_in_this_build() {
+    let mut g = game();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let r = |v: f64| Value::Real(v);
+    let mut call = |name: &str, args: &[Value]| {
+        crate::builtins::call(&mut g, ctx, name, args)
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(call("surface_create", &[r(64.0), r(64.0)]), r(-1.0));
+    assert_eq!(call("surface_exists", &[r(-1.0)]), r(0.0));
+    assert_eq!(call("surface_set_target", &[r(-1.0)]), r(0.0));
+    assert_eq!(call("draw_surface", &[r(-1.0), r(0.0), r(0.0)]), r(0.0));
+}

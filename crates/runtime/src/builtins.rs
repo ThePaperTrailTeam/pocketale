@@ -1121,6 +1121,16 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             })
         }
         // Surfaces. The application surface is the 640x480 window image.
+        // This build draws no surfaces. A new surface or sprite is -1, so
+        // the game code sees that it does not exist.
+        "surface_create" | "sprite_create_from_surface" => real(-1.0),
+        "surface_exists" | "surface_set_target" => Ok(Value::bool(false)),
+        "surface_free"
+        | "surface_reset_target"
+        | "draw_surface"
+        | "draw_surface_ext"
+        | "draw_surface_part"
+        | "draw_surface_stretched" => zero(),
         "surface_get_width" => real(640.0),
         "surface_get_height" => real(480.0),
         "variable_global_exists" => {
