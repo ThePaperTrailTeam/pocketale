@@ -109,7 +109,7 @@ pub fn clips(pack: &Pack<'_>, data: &mut GameData) -> Result<Vec<Option<(Clip, f
     let mut decoded: Vec<Option<Arc<[f32]>>> = vec![None; encoded.len()];
     let mut out = Vec::with_capacity(data.sounds.len());
     for (i, snd) in data.sounds.iter().enumerate() {
-        let clip = usize::try_from(snd.audio).ok().and_then(|a| {
+        let clip = snd.audo().and_then(|a| {
             if decoded.get(a)?.is_none() {
                 decoded[a] = Some(encoded[a].decode()?.into());
             }
@@ -206,12 +206,21 @@ mod tests {
     fn sound(name: &str, audio: i32, volume: f32) -> pocketale_gmdata::audio::Sound {
         pocketale_gmdata::audio::Sound {
             name: name.into(),
-            flags: 0,
+            flags: pocketale_gmdata::audio::FLAG_REGULAR | pocketale_gmdata::audio::FLAG_EMBEDDED,
             file_name: String::new(),
             volume,
             pitch: 1.0,
             group: 0,
             audio,
+        }
+    }
+
+    /// A sound that streams from a file. Its audio index is 0, as in the
+    /// files of the game, and it must not take the samples of entry 0.
+    fn music() -> pocketale_gmdata::audio::Sound {
+        pocketale_gmdata::audio::Sound {
+            flags: pocketale_gmdata::audio::FLAG_REGULAR,
+            ..sound("music", 0, 1.0)
         }
     }
 
@@ -224,11 +233,7 @@ mod tests {
         let file = w.finish();
         let p = Pack::parse(&file).unwrap();
         let mut data = GameData {
-            sounds: vec![
-                sound("a", 0, 0.5),
-                sound("music", -1, 1.0),
-                sound("b", 0, 1.0),
-            ],
+            sounds: vec![sound("a", 0, 0.5), music(), sound("b", 0, 1.0)],
             sound_len: vec![None; 3],
             ..Default::default()
         };
