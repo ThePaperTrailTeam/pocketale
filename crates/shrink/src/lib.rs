@@ -3,6 +3,7 @@
 mod build;
 pub mod chunks;
 pub mod graphics;
+pub mod music;
 pub mod sound;
 pub mod transcribe;
 

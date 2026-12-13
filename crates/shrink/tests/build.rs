@@ -38,6 +38,21 @@ fn game() -> Vec<u8> {
     w.begin_chunk(b"STRG");
     w.u32(0);
     w.string("hello");
+    let name = w.string("mus_a");
+    let file = w.string("mus_a.ogg");
+    w.end_chunk();
+    // One sound that streams from the file mus_a.ogg.
+    w.begin_chunk(b"SOND");
+    let slots = w.ptr_list(1);
+    let at = w.pos();
+    w.patch(slots[0], at);
+    for v in [name, 0x64, 0, file, 0] {
+        w.u32(v);
+    }
+    w.f32(1.0);
+    w.f32(1.0);
+    w.i32(0);
+    w.i32(0);
     w.end_chunk();
     w.begin_chunk(b"TXTR");
     let slots = w.ptr_list(1);
@@ -79,7 +94,8 @@ fn game() -> Vec<u8> {
 #[test]
 fn builds_a_file_that_the_reader_accepts() {
     let data = game();
-    let (file, report) = pocketale_shrink::build(&data, &[]).unwrap();
+    let music = vec![("MUS_A.ogg".to_string(), wav_silence(9600))];
+    let (file, report) = pocketale_shrink::build(&data, &music).unwrap();
     assert_eq!(report.total, file.len() as u64);
     let pack = Pack::parse(&file).unwrap();
     let gfx = pocketale_shrink::graphics::Graphics::decode(
@@ -100,7 +116,10 @@ fn builds_a_file_that_the_reader_accepts() {
     );
     let meta =
         pocketale_shrink::chunks::decode(&pack.section(Kind::META).unwrap().unwrap()).unwrap();
-    assert_eq!(meta.iter().map(|m| m.0).collect::<Vec<_>>(), [*b"OPTN"]);
+    assert_eq!(
+        meta.iter().map(|m| m.0).collect::<Vec<_>>(),
+        [*b"SOND", *b"OPTN"]
+    );
     assert!(report.to_string().contains("total"));
     // The WAV entry becomes 0.1 s at 24 kHz. The entry that does not decode
     // stays as an empty sound, and the report names its bytes.

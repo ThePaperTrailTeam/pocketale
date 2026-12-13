@@ -6,13 +6,14 @@ use pocketale_analyze::dupes;
 use pocketale_gmdata::{Form, Game};
 use pocketale_pack::{Kind, Pack, PackWriter};
 
-use crate::{chunks, graphics, sound};
+use crate::{chunks, graphics, music, sound};
 
 #[derive(Debug)]
 pub enum Error {
     Data(pocketale_gmdata::Error),
     Graphics(graphics::Error),
     Io(std::io::Error),
+    Music(String),
 }
 
 impl fmt::Display for Error {
@@ -21,6 +22,7 @@ impl fmt::Display for Error {
             Error::Data(e) => write!(f, "game data: {e}"),
             Error::Graphics(e) => write!(f, "graphics: {e}"),
             Error::Io(e) => write!(f, "{e}"),
+            Error::Music(e) => write!(f, "music: {e}"),
         }
     }
 }
@@ -43,6 +45,13 @@ pub struct Report {
     /// Input that this version does not put into game.utp yet:
     /// (what, bytes in the input).
     pub missing: Vec<(&'static str, u64)>,
+    /// Music tracks in game.utp, and the notes in them.
+    pub tracks: usize,
+    pub notes: usize,
+    /// Streamed sounds with no music file.
+    pub music_not_found: Vec<String>,
+    /// Music files that do not decode.
+    pub music_failed: Vec<String>,
 }
 
 impl fmt::Display for Report {
@@ -63,6 +72,16 @@ impl fmt::Display for Report {
             )?;
         }
         writeln!(f, "  {:<10}{:>14}", "total", self.total)?;
+        writeln!(f)?;
+        writeln!(f, "music: {} tracks, {} notes", self.tracks, self.notes)?;
+        for (what, list) in [
+            ("music files not found", &self.music_not_found),
+            ("music files that do not decode", &self.music_failed),
+        ] {
+            if !list.is_empty() {
+                writeln!(f, "{what}: {}", list.join(", "))?;
+            }
+        }
         if !self.missing.is_empty() {
             writeln!(f)?;
             writeln!(f, "not in game.utp yet")?;
@@ -103,6 +122,12 @@ pub fn build(data: &[u8], music: &[(String, Vec<u8>)]) -> Result<(Vec<u8>, Repor
     }
     w.add(Kind::SOUND, &pocketale_pack::sound::encode_section(&sounds))
         .map_err(Error::Io)?;
+    let music = music::build(&game.sounds, music).map_err(Error::Music)?;
+    w.add(
+        Kind::MUSIC,
+        &pocketale_pack::music::encode_section(&music.tracks),
+    )
+    .map_err(Error::Io)?;
     let file = w.finish();
 
     // Read the file back, so the report shows what the engine will read.
@@ -116,14 +141,17 @@ pub fn build(data: &[u8], music: &[(String, Vec<u8>)]) -> Result<(Vec<u8>, Repor
             unpacked: e.unpacked as u64,
         })
         .collect();
-    let mus: u64 = music.iter().map(|(_, b)| b.len() as u64).sum();
     let report = Report {
         lines,
         total: file.len() as u64,
-        missing: [("sound effects that do not decode", failed), ("music", mus)]
+        missing: [("sound effects that do not decode", failed)]
             .into_iter()
             .filter(|(_, n)| *n > 0)
             .collect(),
+        tracks: music.tracks.len(),
+        notes: music.tracks.iter().map(|t| t.notes.len()).sum(),
+        music_not_found: music.not_found,
+        music_failed: music.failed,
     };
     Ok((file, report))
 }
