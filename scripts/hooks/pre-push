@@ -1,0 +1,19 @@
+#!/bin/sh
+# Runs `pocketale verify` on the local build before a push.
+#
+# Turn it on one time in each clone:
+#
+#     git config core.hooksPath scripts/hooks
+#
+# The hook needs out/build/game.utp. Make it with `pocketale shrink`. With no
+# build, the hook says so and lets the push go on, because CI has no game
+# files.
+set -eu
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+if [ ! -f out/build/game.utp ]; then
+    echo "pre-push: no out/build/game.utp, so the size check does not run"
+    exit 0
+fi
+cargo build --quiet --release --bin pocketale --bin pocketale-engine
+./target/release/pocketale verify out/build
