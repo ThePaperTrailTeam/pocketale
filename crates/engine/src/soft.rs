@@ -121,6 +121,39 @@ pub fn render(batches: &[Batch], tex: &impl Sampler) -> Vec<u8> {
         .collect()
 }
 
+/// A screen for `draw_getpixel`: it draws the commands of the frame
+/// before on the CPU, one time for each frame, and reads the pixel.
+pub fn screen(
+    graphics: std::rc::Rc<Graphics>,
+    data: &pocketale_runtime::GameData,
+) -> pocketale_runtime::game::Screen {
+    let (sprites, backgrounds, fonts) = (
+        data.sprites.clone(),
+        data.backgrounds.clone(),
+        data.fonts.clone(),
+    );
+    let mut cache: Option<(u64, Vec<u8>)> = None;
+    Box::new(move |g, x, y| {
+        if cache.as_ref().is_none_or(|(f, _)| *f != g.frame) {
+            let assets = crate::quad::Assets::new(&graphics, &sprites, &backgrounds, &fonts);
+            let view = crate::quad::ViewMap::of_room(&g.state.room);
+            let mut b = crate::quad::Builder::default();
+            for cmd in &g.last_draw {
+                b.add(&assets, &view, cmd);
+            }
+            cache = Some((g.frame, render(&b.batches, &*graphics)));
+        }
+        let Some((_, img)) = &cache else {
+            return 0;
+        };
+        if x < 0 || y < 0 || x as usize >= W || y as usize >= H {
+            return 0;
+        }
+        let i = (y as usize * W + x as usize) * 3;
+        img[i] as u32 | (img[i + 1] as u32) << 8 | (img[i + 2] as u32) << 16
+    })
+}
+
 fn edge(a: [f32; 2], b: [f32; 2], p: [f32; 2]) -> f32 {
     (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
 }
@@ -188,5 +221,30 @@ mod tests {
         }
         assert_eq!(g.sample(Some(0), 0.75, 0.5), [1.0, 0.0, 0.0, 1.0]);
         assert_eq!(g.sample(None, 0.0, 0.0), [1.0; 4]);
+    }
+
+    #[test]
+    fn the_screen_reads_the_frame_before_as_gamemaker_colours() {
+        use pocketale_runtime::{Game, GameData, draw::DrawCmd};
+        let graphics = std::rc::Rc::new(Graphics {
+            atlases: Vec::new(),
+            items: Vec::new(),
+        });
+        let data = GameData::default();
+        let mut screen = screen(graphics, &data);
+        let mut g = Game::new(data);
+        // Blue in GameMaker is 0xFF0000.
+        g.last_draw = vec![DrawCmd::Rect {
+            x1: 10.0,
+            y1: 10.0,
+            x2: 19.0,
+            y2: 19.0,
+            colour: 0xFF_0000,
+            alpha: 1.0,
+            outline: false,
+        }];
+        assert_eq!(screen(&g, 12, 12), 0xFF_0000);
+        assert_eq!(screen(&g, 5, 5), 0);
+        assert_eq!(screen(&g, -1, 700), 0);
     }
 }

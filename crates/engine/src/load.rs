@@ -99,7 +99,7 @@ pub fn rebuild(pack: &Pack<'_>) -> Result<(Vec<u8>, Vec<Chunk>), LoadError> {
 /// Everything the engine needs to play.
 pub struct Loaded {
     pub data: GameData,
-    pub graphics: Graphics,
+    pub graphics: std::rc::Rc<Graphics>,
     pub sounds: Sounds,
 }
 
@@ -195,7 +195,7 @@ pub fn load(file: &[u8]) -> Result<Loaded, LoadError> {
     data.background_size = background_sizes(&graphics, &data);
     Ok(Loaded {
         data,
-        graphics,
+        graphics: std::rc::Rc::new(graphics),
         sounds: Sounds::new(clips, tracks),
     })
 }

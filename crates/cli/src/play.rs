@@ -31,6 +31,7 @@ pub fn play(
         fs::create_dir_all(dir).map_err(|e| format!("cannot make {}: {e}", dir.display()))?;
     }
     let mut game = Game::new(loaded.data.clone());
+    game.screen = Some(soft::screen(loaded.graphics.clone(), &loaded.data));
     game.start();
     let mut room = game.room;
     println!("frame 0: room {room} {}", room_name(&game));

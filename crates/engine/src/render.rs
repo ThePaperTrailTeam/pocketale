@@ -150,6 +150,7 @@ impl Stage {
             images: vec![white],
         };
         let mut game = Game::new(loaded.data.clone());
+        game.screen = Some(crate::soft::screen(loaded.graphics.clone(), &loaded.data));
         if let Some(dir) = &saves {
             game.state.files = crate::saves::load(dir);
         }
