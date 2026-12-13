@@ -71,6 +71,7 @@ pub struct Stage {
     frames_left: Option<u64>,
     pub report: Report,
     audio: Output,
+    saves: Option<std::path::PathBuf>,
 }
 
 /// Expands an atlas to RGBA bytes.
@@ -85,7 +86,11 @@ fn rgba_bytes(a: &pocketale_pack::graphics::Atlas) -> Vec<u8> {
 }
 
 impl Stage {
-    pub fn new(mut loaded: Loaded, frames: Option<u64>) -> Result<Stage, String> {
+    pub fn new(
+        mut loaded: Loaded,
+        frames: Option<u64>,
+        saves: Option<std::path::PathBuf>,
+    ) -> Result<Stage, String> {
         let mut ctx = window::new_rendering_backend();
         if ctx.info().backend != Backend::OpenGl {
             return Err("the engine needs the OpenGL backend".into());
@@ -145,6 +150,9 @@ impl Stage {
             images: vec![white],
         };
         let mut game = Game::new(loaded.data.clone());
+        if let Some(dir) = &saves {
+            game.state.files = crate::saves::load(dir);
+        }
         game.start();
         let audio = Output::open();
         audio.apply(&game.state.audio.cmds, &mut loaded.sounds);
@@ -166,6 +174,7 @@ impl Stage {
             frames_left: frames,
             report,
             audio,
+            saves,
         })
     }
 
@@ -190,6 +199,12 @@ impl EventHandler for Stage {
             let cmds = &self.game.state.audio.cmds;
             self.audio.apply(cmds, &mut self.loaded.sounds);
             self.report.sounds += count_plays(cmds);
+            if let Some(dir) = &self.saves
+                && let Err(e) = crate::saves::store(dir, &mut self.game.state)
+            {
+                eprintln!("cannot save in {}: {e}", dir.display());
+                self.saves = None;
+            }
             self.acc -= STEP;
             steps += 1;
             self.report.frames += 1;
