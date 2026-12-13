@@ -10,6 +10,7 @@ pub mod draw;
 pub mod files;
 pub mod game;
 pub mod instance;
+pub mod paths;
 pub mod roomstate;
 pub mod state;
 pub mod text;

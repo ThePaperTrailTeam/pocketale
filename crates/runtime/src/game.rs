@@ -29,6 +29,7 @@ pub mod ev {
     pub const OTHER_ROOM_START: u32 = 4;
     pub const OTHER_ROOM_END: u32 = 5;
     pub const OTHER_ANIMATION_END: u32 = 7;
+    pub const OTHER_END_OF_PATH: u32 = 8;
     pub const OTHER_USER0: u32 = 10;
     pub const DRAW_NORMAL: u32 = 0;
     pub const DRAW_GUI: u32 = 64;
@@ -374,6 +375,56 @@ impl Game {
             }
             i.x += i.hspeed;
             i.y += i.vspeed;
+        }
+        self.follow_paths();
+    }
+
+    /// Moves each instance on a path by its path speed. At the end, the
+    /// end action decides, and the End of Path event runs.
+    fn follow_paths(&mut self) {
+        let mut ended = Vec::new();
+        for i in self.instances.iter_mut().filter(|i| i.alive && i.active) {
+            if i.path_index < 0.0 {
+                continue;
+            }
+            let Some(shape) = self.data.paths.get(i.path_index as usize) else {
+                continue;
+            };
+            let len = shape.length() * i.path_scale.abs();
+            if len <= 0.0 {
+                continue;
+            }
+            let factor = shape.at(i.path_position)[2] / 100.0;
+            i.path_positionprevious = i.path_position;
+            let mut pos = i.path_position + i.path_speed * factor / len;
+            let (start, end) = (shape.at(0.0), shape.at(1.0));
+            if !(0.0..=1.0).contains(&pos) {
+                ended.push(i.id);
+                match i.path_endaction as i32 {
+                    1 => pos = pos.rem_euclid(1.0),
+                    2 => {
+                        let sign = if pos > 1.0 { 1.0 } else { -1.0 };
+                        i.path_origin[0] += sign * (end[0] - start[0]) * i.path_scale;
+                        i.path_origin[1] += sign * (end[1] - start[1]) * i.path_scale;
+                        pos = pos.rem_euclid(1.0);
+                    }
+                    3 => {
+                        pos = if pos > 1.0 { 2.0 - pos } else { -pos };
+                        i.path_speed = -i.path_speed;
+                    }
+                    _ => {
+                        pos = pos.clamp(0.0, 1.0);
+                        i.path_index = -1.0;
+                    }
+                }
+            }
+            i.path_position = pos;
+            let p = shape.at(pos);
+            i.x = i.path_origin[0] + p[0] * i.path_scale;
+            i.y = i.path_origin[1] + p[1] * i.path_scale;
+        }
+        for id in ended {
+            self.perform(id, ev::OTHER, ev::OTHER_END_OF_PATH, id);
         }
     }
 

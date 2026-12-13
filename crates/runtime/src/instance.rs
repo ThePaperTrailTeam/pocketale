@@ -41,7 +41,14 @@ pub struct Instance {
     pub alarm: [f64; ALARMS],
     pub path_index: f64,
     pub path_position: f64,
+    pub path_positionprevious: f64,
     pub path_speed: f64,
+    pub path_scale: f64,
+    pub path_orientation: f64,
+    /// 0 stop, 1 start again, 2 go on from the end, 3 go back.
+    pub path_endaction: f64,
+    /// The room point of the path point (0, 0).
+    pub path_origin: [f64; 2],
 }
 
 impl Instance {
@@ -79,7 +86,12 @@ impl Instance {
             alarm: [-1.0; ALARMS],
             path_index: -1.0,
             path_position: 0.0,
+            path_positionprevious: 0.0,
             path_speed: 0.0,
+            path_scale: 1.0,
+            path_orientation: 0.0,
+            path_endaction: 0.0,
+            path_origin: [0.0, 0.0],
         }
     }
 

@@ -436,6 +436,40 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             l.shift[1] += dy;
             zero()
         })(),
+        "path_start" => (|| {
+            let (path, speed, end, absolute) = (
+                int(a, 0)? as i32,
+                num(a, 1)?,
+                num(a, 2)?,
+                a.get(3).is_some_and(|v| v.truthy()),
+            );
+            let start = usize::try_from(path)
+                .ok()
+                .and_then(|p| g.data.paths.get(p))
+                .map(|s| s.at(0.0));
+            if let (Some(p0), Some(i)) = (start, g.inst_mut(ctx.self_id)) {
+                i.path_index = path as f64;
+                i.path_speed = speed;
+                i.path_endaction = end;
+                i.path_position = 0.0;
+                i.path_positionprevious = 0.0;
+                i.path_scale = 1.0;
+                if absolute {
+                    i.path_origin = [0.0, 0.0];
+                    i.x = p0[0];
+                    i.y = p0[1];
+                } else {
+                    i.path_origin = [i.x - p0[0], i.y - p0[1]];
+                }
+            }
+            zero()
+        })(),
+        "path_end" => {
+            if let Some(i) = g.inst_mut(ctx.self_id) {
+                i.path_index = -1.0;
+            }
+            zero()
+        }
         "game_restart" => {
             g.restart = true;
             zero()

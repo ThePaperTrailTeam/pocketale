@@ -200,6 +200,7 @@ fn game() -> Game {
         sound_len: Vec::new(),
         scripts: Vec::new(),
         background_size: Vec::new(),
+        paths: Vec::new(),
     })
 }
 
@@ -783,4 +784,50 @@ fn game_restart_starts_again_and_keeps_the_files() {
         g.state.files.get("file0").map(String::as_str),
         Some("saved")
     );
+}
+
+#[test]
+fn an_instance_follows_a_relative_path_and_stops_at_its_end() {
+    let mut g = game();
+    g.data.paths = vec![crate::paths::Shape::of(&pocketale_gmdata::path::Path {
+        name: "p".into(),
+        smooth: false,
+        closed: false,
+        precision: 4,
+        points: vec![
+            pocketale_gmdata::path::PathPoint {
+                x: 0.0,
+                y: 0.0,
+                speed: 100.0,
+            },
+            pocketale_gmdata::path::PathPoint {
+                x: 10.0,
+                y: 0.0,
+                speed: 100.0,
+            },
+        ],
+    })];
+    g.start();
+    let id = g.instances[0].id;
+    {
+        let i = g.inst_mut(id).unwrap();
+        (i.x, i.y) = (50.0, 50.0);
+    }
+    let ctx = pocketale_vm::Ctx {
+        self_id: id,
+        other_id: id,
+    };
+    let r = |v: f64| Value::Real(v);
+    crate::builtins::call(&mut g, ctx, "path_start", &[r(0.0), r(2.0), r(0.0), r(0.0)])
+        .unwrap()
+        .unwrap();
+    g.step();
+    // The path sets the place, whatever the step event did to x.
+    assert_eq!(g.inst(id).unwrap().x, 52.0);
+    // At frame 6 the position passes the end: the instance stops there.
+    for _ in 0..5 {
+        g.step();
+    }
+    let i = g.inst(id).unwrap();
+    assert_eq!((i.x, i.path_index), (60.0, -1.0));
 }

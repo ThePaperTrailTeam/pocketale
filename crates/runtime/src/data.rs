@@ -26,6 +26,7 @@ pub struct GameData {
     /// The width and height of each background image, when the loader
     /// knows them.
     pub background_size: Vec<[f64; 2]>,
+    pub paths: Vec<crate::paths::Shape>,
 }
 
 impl GameData {
@@ -42,6 +43,10 @@ impl GameData {
             sounds: game.sounds,
             scripts: read_scripts(form)?,
             background_size: Vec::new(),
+            paths: pocketale_gmdata::path::read_paths(form)?
+                .iter()
+                .map(crate::paths::Shape::of)
+                .collect(),
         })
     }
 

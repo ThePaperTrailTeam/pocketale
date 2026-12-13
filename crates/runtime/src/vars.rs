@@ -61,6 +61,10 @@ pub fn get(g: &mut Game, inst: i32, name: &str, index: Option<i64>) -> Result<Va
         "path_index" => i.path_index,
         "path_position" => i.path_position,
         "path_speed" => i.path_speed,
+        "path_positionprevious" => i.path_positionprevious,
+        "path_scale" => i.path_scale,
+        "path_orientation" => i.path_orientation,
+        "path_endaction" => i.path_endaction,
         "alarm" => {
             let a = index.unwrap_or(0) as usize;
             *i.alarm.get(a).ok_or("the alarm index is out of range")?
@@ -258,6 +262,10 @@ pub fn set(
         "persistent" => i.persistent = r > 0.5,
         "path_position" => i.path_position = r,
         "path_speed" => i.path_speed = r,
+        "path_positionprevious" => i.path_positionprevious = r,
+        "path_scale" => i.path_scale = r,
+        "path_orientation" => i.path_orientation = r,
+        "path_endaction" => i.path_endaction = r,
         "alarm" => {
             let a = index.unwrap_or(0) as usize;
             *i.alarm
