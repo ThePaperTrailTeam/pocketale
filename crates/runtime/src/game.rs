@@ -25,6 +25,7 @@ pub mod ev {
     pub const STEP_NORMAL: u32 = 0;
     pub const STEP_BEGIN: u32 = 1;
     pub const STEP_END: u32 = 2;
+    pub const OTHER_OUTSIDE_ROOM: u32 = 0;
     pub const OTHER_GAME_START: u32 = 2;
     pub const OTHER_ROOM_START: u32 = 4;
     pub const OTHER_ROOM_END: u32 = 5;
@@ -512,6 +513,7 @@ impl Game {
         self.perform_all(ev::STEP, ev::STEP_NORMAL);
         self.move_instances();
         self.scroll_backgrounds();
+        self.outside_room_events();
         self.collision_events();
         self.perform_all(ev::STEP, ev::STEP_END);
         self.follow_views();
@@ -568,6 +570,34 @@ impl Game {
             });
         }
         out
+    }
+
+    /// Runs the Outside Room event of each instance that has just gone
+    /// fully outside the room.
+    fn outside_room_events(&mut self) {
+        let (w, h) = self
+            .data
+            .rooms
+            .get(self.room)
+            .map_or((0.0, 0.0), |r| (r.width as f64, r.height as f64));
+        let ids: Vec<i32> = self
+            .instances
+            .iter()
+            .filter(|i| i.alive && i.active)
+            .map(|i| i.id)
+            .collect();
+        for id in ids {
+            let b = crate::collide::bbox(self, id);
+            let out = b[2] < 0.0 || b[0] > w || b[3] < 0.0 || b[1] > h;
+            let Some(i) = self.inst_mut(id) else {
+                continue;
+            };
+            let was = i.outside;
+            i.outside = out;
+            if out && !was {
+                self.perform(id, ev::OTHER, ev::OTHER_OUTSIDE_ROOM, id);
+            }
+        }
     }
 
     /// Runs the collision events. When one of the two instances is solid,

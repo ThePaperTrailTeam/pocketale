@@ -49,6 +49,8 @@ pub struct Instance {
     pub path_endaction: f64,
     /// The room point of the path point (0, 0).
     pub path_origin: [f64; 2],
+    /// True while the instance is fully outside the room.
+    pub outside: bool,
 }
 
 impl Instance {
@@ -92,6 +94,7 @@ impl Instance {
             path_orientation: 0.0,
             path_endaction: 0.0,
             path_origin: [0.0, 0.0],
+            outside: false,
         }
     }
 

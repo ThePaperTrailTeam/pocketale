@@ -929,3 +929,22 @@ fn the_last_built_ins_press_keys_change_rooms_and_report_no_steam_files() {
     );
     assert!(matches!(g.draw[0], DrawCmd::Ellipse { colour: 255, .. }));
 }
+
+#[test]
+fn outside_room_runs_one_time_when_the_instance_leaves() {
+    let mut g = game();
+    // obj_a gets an Outside Room event that adds 1 to hits.
+    g.data.objects[0].events[ev::OTHER] = vec![Event {
+        subtype: 0,
+        codes: vec![1],
+    }];
+    g.start();
+    let id = g.instances[0].id;
+    g.inst_mut(id).unwrap().x = -50.0;
+    g.step();
+    g.step();
+    // The alarm also adds 1 at the second frame.
+    assert_eq!(hits(&g, id), Some(Value::Real(2.0)));
+    g.step();
+    assert_eq!(hits(&g, id), Some(Value::Real(2.0)), "only when it leaves");
+}
