@@ -6,3 +6,4 @@ pub mod mixer;
 pub mod output;
 pub mod quad;
 pub mod render;
+pub mod synth;
