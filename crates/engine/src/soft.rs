@@ -8,6 +8,30 @@ use crate::quad::{Batch, HEIGHT, WIDTH};
 const W: usize = WIDTH as usize;
 const H: usize = HEIGHT as usize;
 
+/// A source of texture colours.
+pub trait Sampler {
+    /// The colour at (u, v) of a texture, from 0 to 1. `None` is the white
+    /// texture.
+    fn sample(&self, texture: Option<u16>, u: f32, v: f32) -> [f32; 4];
+}
+
+/// The atlases as they are: each sample reads the palette of the atlas.
+/// This needs no copy of the images.
+impl Sampler for Graphics {
+    fn sample(&self, texture: Option<u16>, u: f32, v: f32) -> [f32; 4] {
+        let Some(a) = texture.and_then(|t| self.atlases.get(t as usize)) else {
+            return [1.0; 4];
+        };
+        let (w, h) = (a.width as usize, a.height as usize);
+        if w == 0 || h == 0 {
+            return [0.0; 4];
+        }
+        let x = ((u * w as f32) as usize).min(w - 1);
+        let y = ((v * h as f32) as usize).min(h - 1);
+        a.pixel(x, y).map(|c| c as f32 / 255.0)
+    }
+}
+
 /// The textures as RGBA bytes, one for each atlas.
 pub struct Textures {
     pages: Vec<(usize, usize, Vec<u8>)>,
@@ -31,7 +55,9 @@ impl Textures {
             .collect();
         Textures { pages }
     }
+}
 
+impl Sampler for Textures {
     fn sample(&self, texture: Option<u16>, u: f32, v: f32) -> [f32; 4] {
         let Some((w, h, px)) = texture.and_then(|t| self.pages.get(t as usize)) else {
             return [1.0; 4];
@@ -49,7 +75,7 @@ impl Textures {
 }
 
 /// Draws the batches on a black 640x480 image. Returns RGB bytes.
-pub fn render(batches: &[Batch], tex: &Textures) -> Vec<u8> {
+pub fn render(batches: &[Batch], tex: &impl Sampler) -> Vec<u8> {
     let mut img = vec![0f32; W * H * 3];
     for b in batches {
         for &[a, bb, c] in b.vertices.as_chunks::<3>().0 {
@@ -139,5 +165,28 @@ mod tests {
         assert_eq!(px(24, 24), [0, 0, 128]);
         assert_eq!(px(9, 10), [0, 0, 0]);
         assert_eq!(px(20, 12), [0, 0, 0]);
+    }
+
+    #[test]
+    fn the_atlases_give_the_same_colours_as_the_rgba_copy() {
+        use pocketale_pack::graphics::Atlas;
+        let g = Graphics {
+            atlases: vec![Atlas {
+                width: 2,
+                height: 1,
+                bits: 1,
+                palette: vec![[0, 0, 0, 255], [255, 0, 0, 255]],
+                // One bit for each pixel, the first pixel in the high bit:
+                // black, then red.
+                data: vec![0b0100_0000],
+            }],
+            items: Vec::new(),
+        };
+        let copy = Textures::new(&g);
+        for u in [0.25, 0.75] {
+            assert_eq!(g.sample(Some(0), u, 0.5), copy.sample(Some(0), u, 0.5));
+        }
+        assert_eq!(g.sample(Some(0), 0.75, 0.5), [1.0, 0.0, 0.0, 1.0]);
+        assert_eq!(g.sample(None, 0.0, 0.0), [1.0; 4]);
     }
 }
