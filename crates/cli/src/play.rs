@@ -104,6 +104,24 @@ pub fn play(
                 i.sprite_index,
                 alarms.join(" ")
             );
+            if std::env::var("POCKETALE_VARS").is_ok_and(|v| v == name) {
+                let mut vars: Vec<String> = i
+                    .vars
+                    .iter()
+                    .map(|(id, v)| {
+                        let n = game
+                            .data
+                            .program
+                            .vars
+                            .iter()
+                            .find(|x| matches!(x.slot, pocketale_vm::Slot::Instance(k) if k == *id))
+                            .map_or("?".to_string(), |x| x.name.to_string());
+                        format!("{n}={}", short(v))
+                    })
+                    .collect();
+                vars.sort();
+                println!("    {}", vars.join(" "));
+            }
         }
     }
     println!("missing built-in functions: {}", game.missing.len());
@@ -139,4 +157,14 @@ fn write_png(path: &Path, rgb: &[u8]) -> Result<(), String> {
     enc.set_depth(png::BitDepth::Eight);
     let mut w = enc.write_header().map_err(|e| e.to_string())?;
     w.write_image_data(rgb).map_err(|e| e.to_string())
+}
+
+/// A value in a few characters, for the debug list.
+fn short(v: &pocketale_vm::Value) -> String {
+    let s = format!("{v:?}");
+    if s.chars().count() > 60 {
+        format!("{}...", s.chars().take(60).collect::<String>())
+    } else {
+        s
+    }
 }
