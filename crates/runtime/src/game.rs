@@ -573,6 +573,10 @@ impl Game {
         let mut slots: Vec<(f64, usize, Slot)> = Vec::new();
         if let Some(room) = self.data.rooms.get(self.room) {
             for (n, tile) in room.tiles.iter().enumerate() {
+                let (visible, shift) = self.state.room.tile_state(tile.depth);
+                if !visible {
+                    continue;
+                }
                 let cmd = DrawCmd::BackgroundPart {
                     background: tile.background,
                     part: [
@@ -581,8 +585,8 @@ impl Game {
                         tile.size[0] as f64,
                         tile.size[1] as f64,
                     ],
-                    x: tile.x as f64,
-                    y: tile.y as f64,
+                    x: tile.x as f64 + shift[0],
+                    y: tile.y as f64 + shift[1],
                     xscale: tile.scale[0] as f64,
                     yscale: tile.scale[1] as f64,
                     colour: tile.color & 0xFF_FFFF,

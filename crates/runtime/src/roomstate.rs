@@ -36,8 +36,18 @@ pub struct BackgroundState {
     pub blend: u32,
 }
 
+/// A change of the tiles of one depth.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct TileLayer {
+    pub depth: i32,
+    pub visible: bool,
+    pub shift: [f64; 2],
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct RoomState {
+    /// The tile depths that the game hid or moved.
+    pub tile_layers: Vec<TileLayer>,
     pub view_enabled: bool,
     pub views: [ViewState; 8],
     pub backgrounds: [BackgroundState; 8],
@@ -109,6 +119,30 @@ impl RoomState {
             };
         }
         s
+    }
+
+    /// The layer of a depth, made when the game first changes it.
+    pub fn tile_layer(&mut self, depth: i32) -> &mut TileLayer {
+        let i = match self.tile_layers.iter().position(|l| l.depth == depth) {
+            Some(i) => i,
+            None => {
+                self.tile_layers.push(TileLayer {
+                    depth,
+                    visible: true,
+                    shift: [0.0, 0.0],
+                });
+                self.tile_layers.len() - 1
+            }
+        };
+        &mut self.tile_layers[i]
+    }
+
+    /// The visibility and the shift of the tiles of a depth.
+    pub fn tile_state(&self, depth: i32) -> (bool, [f64; 2]) {
+        self.tile_layers
+            .iter()
+            .find(|l| l.depth == depth)
+            .map_or((true, [0.0, 0.0]), |l| (l.visible, l.shift))
     }
 
     /// The view that the window shows: the first visible view, when views

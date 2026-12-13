@@ -425,6 +425,17 @@ pub fn call(g: &mut Game, ctx: Ctx, name: &str, a: &[Value]) -> Option<R> {
             }
             zero()
         })(),
+        "tile_layer_hide" | "tile_layer_show" => int(a, 0).map(|d| {
+            g.state.room.tile_layer(d as i32).visible = name == "tile_layer_show";
+            Value::Real(0.0)
+        }),
+        "tile_layer_shift" => (|| {
+            let (dx, dy) = (num(a, 1)?, num(a, 2)?);
+            let l = g.state.room.tile_layer(int(a, 0)? as i32);
+            l.shift[0] += dx;
+            l.shift[1] += dy;
+            zero()
+        })(),
         "move_snap" => (|| {
             let (h, v) = (num(a, 0)?, num(a, 1)?);
             if let Some(i) = g.inst_mut(ctx.self_id) {

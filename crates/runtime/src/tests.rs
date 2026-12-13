@@ -715,3 +715,48 @@ fn background_sizes_come_from_the_loader_and_the_mouse_stays_at_zero() {
     assert_eq!(get(&mut g, "background_width", Some(2)), Value::Real(0.0));
     assert_eq!(get(&mut g, "mouse_x", None), Value::Real(0.0));
 }
+
+#[test]
+fn tile_layers_hide_show_and_shift_the_tiles_of_one_depth() {
+    let mut g = game();
+    g.data.rooms[0].tiles = vec![pocketale_gmdata::world::Tile {
+        x: 5,
+        y: 6,
+        background: 0,
+        src: [0, 0],
+        size: [4, 4],
+        depth: 100,
+        id: 1,
+        scale: [1.0, 1.0],
+        color: 0xFFFF_FFFF,
+    }];
+    g.start();
+    let ctx = pocketale_vm::Ctx {
+        self_id: -4,
+        other_id: -4,
+    };
+    let tile_x = |g: &Game| {
+        g.draw.iter().find_map(|c| match c {
+            DrawCmd::BackgroundPart { x, .. } => Some(*x),
+            _ => None,
+        })
+    };
+    g.step();
+    assert_eq!(tile_x(&g), Some(5.0));
+    let r = |v: f64| Value::Real(v);
+    crate::builtins::call(
+        &mut g,
+        ctx,
+        "tile_layer_shift",
+        &[r(100.0), r(10.0), r(0.0)],
+    )
+    .unwrap()
+    .unwrap();
+    g.step();
+    assert_eq!(tile_x(&g), Some(15.0));
+    crate::builtins::call(&mut g, ctx, "tile_layer_hide", &[r(100.0)])
+        .unwrap()
+        .unwrap();
+    g.step();
+    assert_eq!(tile_x(&g), None);
+}
