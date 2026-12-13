@@ -6,7 +6,7 @@ use pocketale_analyze::dupes;
 use pocketale_gmdata::{Form, Game};
 use pocketale_pack::{Kind, Pack, PackWriter};
 
-use crate::{chunks, graphics};
+use crate::{chunks, graphics, sound};
 
 #[derive(Debug)]
 pub enum Error {
@@ -92,6 +92,17 @@ pub fn build(data: &[u8], music: &[(String, Vec<u8>)]) -> Result<(Vec<u8>, Repor
         .map_err(Error::Io)?;
     w.add(Kind::META, &chunks::encode_meta(&form))
         .map_err(Error::Io)?;
+    let mut sounds = Vec::with_capacity(game.audio.len());
+    let mut failed = 0u64;
+    for a in &game.audio {
+        let bytes = &data[a.offset..a.offset + a.len];
+        sounds.push(sound::convert(bytes).unwrap_or_else(|| {
+            failed += a.len as u64;
+            pocketale_pack::sound::Encoded::default()
+        }));
+    }
+    w.add(Kind::SOUND, &pocketale_pack::sound::encode_section(&sounds))
+        .map_err(Error::Io)?;
     let file = w.finish();
 
     // Read the file back, so the report shows what the engine will read.
@@ -105,12 +116,14 @@ pub fn build(data: &[u8], music: &[(String, Vec<u8>)]) -> Result<(Vec<u8>, Repor
             unpacked: e.unpacked as u64,
         })
         .collect();
-    let sfx: u64 = game.audio.iter().map(|a| a.len as u64).sum();
     let mus: u64 = music.iter().map(|(_, b)| b.len() as u64).sum();
     let report = Report {
         lines,
         total: file.len() as u64,
-        missing: vec![("sound effects", sfx), ("music", mus)],
+        missing: [("sound effects that do not decode", failed), ("music", mus)]
+            .into_iter()
+            .filter(|(_, n)| *n > 0)
+            .collect(),
     };
     Ok((file, report))
 }

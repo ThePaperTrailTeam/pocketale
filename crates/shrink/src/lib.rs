@@ -3,5 +3,6 @@
 mod build;
 pub mod chunks;
 pub mod graphics;
+pub mod sound;
 
 pub use build::{Error, Line, Report, build};

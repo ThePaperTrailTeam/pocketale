@@ -19,6 +19,20 @@ fn png_2x1() -> Vec<u8> {
     out
 }
 
+/// A mono 8-bit WAV file of silence at 48 kHz.
+fn wav_silence(samples: u32) -> Vec<u8> {
+    let mut v = b"RIFF".to_vec();
+    v.extend_from_slice(&(36 + samples).to_le_bytes());
+    v.extend_from_slice(b"WAVEfmt ");
+    for x in [16u32, 1 | (1 << 16), 48_000, 48_000, 1 | (8 << 16)] {
+        v.extend_from_slice(&x.to_le_bytes());
+    }
+    v.extend_from_slice(b"data");
+    v.extend_from_slice(&samples.to_le_bytes());
+    v.extend(std::iter::repeat_n(128u8, samples as usize));
+    v
+}
+
 fn game() -> Vec<u8> {
     let mut w = FormWriter::new();
     w.begin_chunk(b"STRG");
@@ -45,6 +59,15 @@ fn game() -> Vec<u8> {
         }
         w.u16(0);
         w.u16(0);
+    }
+    w.end_chunk();
+    w.begin_chunk(b"AUDO");
+    let slots = w.ptr_list(2);
+    for (slot, bytes) in slots.iter().zip([wav_silence(4800), b"not audio".to_vec()]) {
+        let at = w.pos();
+        w.patch(*slot, at);
+        w.u32(bytes.len() as u32);
+        w.bytes(&bytes);
     }
     w.end_chunk();
     w.begin_chunk(b"OPTN");
@@ -79,4 +102,18 @@ fn builds_a_file_that_the_reader_accepts() {
         pocketale_shrink::chunks::decode(&pack.section(Kind::META).unwrap().unwrap()).unwrap();
     assert_eq!(meta.iter().map(|m| m.0).collect::<Vec<_>>(), [*b"OPTN"]);
     assert!(report.to_string().contains("total"));
+    // The WAV entry becomes 0.1 s at 24 kHz. The entry that does not decode
+    // stays as an empty sound, and the report names its bytes.
+    let sounds =
+        pocketale_pack::sound::decode_section(&pack.section(Kind::SOUND).unwrap().unwrap())
+            .unwrap();
+    assert_eq!(sounds.len(), 2);
+    assert_eq!(sounds[0].samples, 2400);
+    assert_eq!(sounds[0].decode().unwrap().len(), 2400);
+    assert_eq!(sounds[1].samples, 0);
+    assert!(
+        report
+            .missing
+            .contains(&("sound effects that do not decode", 9))
+    );
 }
