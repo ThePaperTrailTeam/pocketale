@@ -542,3 +542,19 @@ fn a_background_scrolls_by_its_speed_and_draws_from_the_room_state() {
         }
     )));
 }
+
+#[test]
+fn the_previous_position_is_the_position_at_the_start_of_the_frame() {
+    let mut g = game();
+    g.start();
+    let id = g.instances[0].id;
+    {
+        let i = g.inst_mut(id).unwrap();
+        i.x = 50.0;
+        i.hspeed = 3.0;
+    }
+    g.step();
+    let i = g.inst(id).unwrap();
+    assert_eq!(i.xprevious, 50.0);
+    assert!(i.x >= 53.0);
+}

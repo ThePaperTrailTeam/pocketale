@@ -345,8 +345,6 @@ impl Game {
     /// Moves each instance by its speed, gravity and friction.
     fn move_instances(&mut self) {
         for i in self.instances.iter_mut().filter(|i| i.alive && i.active) {
-            i.xprevious = i.x;
-            i.yprevious = i.y;
             if i.friction != 0.0 {
                 let s = i.speed();
                 if s > 0.0 {
@@ -436,6 +434,13 @@ impl Game {
     pub fn step(&mut self) {
         self.draw.clear();
         self.state.audio.cmds.clear();
+        // The previous position is the position at the start of the frame,
+        // so a collision with a solid instance can undo all the moves of
+        // the frame.
+        for i in self.instances.iter_mut().filter(|i| i.alive) {
+            i.xprevious = i.x;
+            i.yprevious = i.y;
+        }
         self.perform_all(ev::STEP, ev::STEP_BEGIN);
         self.alarms();
         self.keyboard_events();
