@@ -66,7 +66,7 @@ pub struct Game {
     pub draw: Vec<DrawCmd>,
     pub state: crate::state::State,
     /// The rooms that kept their instances when the game left them.
-    pub saved_rooms: HashMap<usize, Vec<Instance>>,
+    pub saved_rooms: HashMap<usize, (Vec<Instance>, crate::roomstate::RoomState)>,
     pub ended: bool,
     /// The game asked to start again at the end of the frame.
     pub restart: bool,
@@ -236,7 +236,10 @@ impl Game {
         };
         let mut new_ids = Vec::new();
         match restored {
-            Some(insts) => self.instances.extend(insts),
+            Some((insts, state)) => {
+                self.instances.extend(insts);
+                self.state.room = state;
+            }
             None => {
                 for ri in &data.instances {
                     let id = ri.id as i32;
@@ -352,7 +355,8 @@ impl Game {
             .filter(|i| i.alive)
             .partition(|i| i.persistent);
         if persistent_room {
-            self.saved_rooms.insert(self.room, leave);
+            self.saved_rooms
+                .insert(self.room, (leave, self.state.room.clone()));
         }
         self.instances = keep;
         self.enter_room(next, false);

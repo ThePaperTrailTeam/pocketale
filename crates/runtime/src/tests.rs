@@ -972,4 +972,11 @@ fn room_persistent_keeps_the_instances_of_the_room() {
     // The instance comes back with its place after its one step in room 0.
     // It does not step while the room is not the current room.
     assert_eq!(g.inst(id).unwrap().x, 78.0);
+    // The views of the room come back as the game left them.
+    g.state.room.views[0].view[1] = 55.0;
+    g.pending_room = Some(1);
+    g.step();
+    g.pending_room = Some(0);
+    g.step();
+    assert_eq!(g.state.room.views[0].view[1], 55.0);
 }
