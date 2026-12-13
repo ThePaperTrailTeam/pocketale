@@ -30,6 +30,30 @@ pub struct Sprite {
     pub frames: Vec<usize>,
     /// True for a special sprite of later GameMaker versions.
     pub special: bool,
+    /// The kind of collision mask: 0 a rectangle, 1 precise, 2 a turned
+    /// rectangle.
+    pub sep_masks: u32,
+    /// The collision masks: one bit for each pixel of the sprite, rows of
+    /// whole bytes, the first pixel in the high bit.
+    pub masks: Vec<Vec<u8>>,
+}
+
+impl Sprite {
+    /// The mask value of a pixel of the sprite. A sprite with one mask uses
+    /// it for all frames. A pixel outside the sprite is false.
+    pub fn mask_bit(&self, frame: usize, x: i64, y: i64) -> bool {
+        if self.masks.is_empty() || x < 0 || y < 0 {
+            return false;
+        }
+        let (x, y) = (x as usize, y as usize);
+        if x >= self.width as usize || y >= self.height as usize {
+            return false;
+        }
+        let m = &self.masks[frame % self.masks.len()];
+        let stride = (self.width as usize).div_ceil(8);
+        m.get(y * stride + x / 8)
+            .is_some_and(|b| b >> (7 - x % 8) & 1 == 1)
+    }
 }
 
 /// A background or a font: an asset with one page item.
@@ -54,6 +78,7 @@ pub fn read_sprites(form: &Form<'_>) -> Result<Vec<Sprite>, Error> {
             let m = |k: usize| r.i32(at + 12 + k * 4, "SPRT margins");
             let margins = [m(0)?, m(1)?, m(2)?, m(3)?];
             let bbox_mode = r.u32(at + 40, "SPRT bounding box mode")?;
+            let sep_masks = r.u32(at + 44, "SPRT mask kind")?;
             let origin_x = r.i32(at + 48, "SPRT origin")?;
             let origin_y = r.i32(at + 52, "SPRT origin")?;
             let special = r.i32(at + 56, "SPRT frame count")? == -1;
@@ -62,6 +87,22 @@ pub fn read_sprites(form: &Form<'_>) -> Result<Vec<Sprite>, Error> {
             } else {
                 r.ptr_list(at + 56, "SPRT frames")?
             };
+            let mut masks = Vec::new();
+            if !special {
+                let mask_at = at + 60 + 4 * frames.len();
+                let count = r.u32(mask_at, "SPRT mask count")? as usize;
+                let len = (width as usize).div_ceil(8) * height as usize;
+                let start = mask_at + 4;
+                let end = start.saturating_add(count.saturating_mul(len));
+                let bytes = form.data.get(start..end).ok_or(Error::Truncated {
+                    at: start,
+                    what: "SPRT masks",
+                })?;
+                masks = bytes.chunks(len.max(1)).map(<[u8]>::to_vec).collect();
+                if len == 0 {
+                    masks = vec![Vec::new(); count];
+                }
+            }
             Ok(Sprite {
                 name,
                 width,
@@ -72,6 +113,8 @@ pub fn read_sprites(form: &Form<'_>) -> Result<Vec<Sprite>, Error> {
                 origin_y,
                 frames,
                 special,
+                sep_masks,
+                masks,
             })
         })
         .collect()
@@ -192,15 +235,18 @@ mod tests {
         for m in [1, 2, 3, 4] {
             w.i32(m);
         }
-        for _ in 0..5 {
+        for _ in 0..4 {
             w.u32(0);
         }
+        w.u32(1); // precise masks
         w.i32(7); // origin x
         w.i32(8); // origin y
         w.u32(2);
         w.u32(items[0]);
         w.u32(items[1]);
-        w.u32(0); // no masks
+        // One mask of 2 by 2 pixels: the top left and the bottom right.
+        w.u32(1);
+        w.bytes(&[0b1000_0000, 0b0100_0000, 0, 0]);
         w.end_chunk();
 
         w.begin_chunk(b"BGND");
@@ -239,6 +285,11 @@ mod tests {
         assert!(!sprites[0].special);
         assert_eq!(sprites[0].margins, [1, 2, 3, 4]);
         assert_eq!((sprites[0].origin_x, sprites[0].origin_y), (7, 8));
+        let s = &sprites[0];
+        assert_eq!((s.sep_masks, s.masks.len()), (1, 1));
+        assert!(s.mask_bit(0, 0, 0) && s.mask_bit(1, 1, 1));
+        assert!(!s.mask_bit(0, 1, 0) && !s.mask_bit(0, 0, 1));
+        assert!(!s.mask_bit(0, 2, 0) && !s.mask_bit(0, -1, 0));
 
         let bgs = read_backgrounds(&form).unwrap();
         assert_eq!(

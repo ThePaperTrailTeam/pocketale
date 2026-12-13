@@ -548,6 +548,8 @@ mod tests {
             origin_y: origin.1,
             frames: vec![500],
             special: false,
+            sep_masks: 0,
+            masks: Vec::new(),
         }
     }
 
