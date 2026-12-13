@@ -333,6 +333,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "pocketale-runtime"
+version = "0.1.0"
+dependencies = [
+ "pocketale-gmdata",
+ "pocketale-vm",
+]
+
+[[package]]
 name = "pocketale-shrink"
 version = "0.1.0"
 dependencies = [

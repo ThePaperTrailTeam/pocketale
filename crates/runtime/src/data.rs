@@ -1,0 +1,95 @@
+//! The static data of a game that the runtime uses.
+
+use std::rc::Rc;
+
+use pocketale_gmdata::{
+    Form, Game,
+    graphics::{SingleImage, Sprite},
+    world::{self, Object, RoomData},
+};
+use pocketale_vm::{Program, load::LoadError};
+
+#[derive(Debug, Clone)]
+pub struct GameData {
+    pub program: Rc<Program>,
+    pub objects: Vec<Object>,
+    pub rooms: Vec<RoomData>,
+    pub sprites: Vec<Sprite>,
+    pub backgrounds: Vec<SingleImage>,
+    pub fonts: Vec<SingleImage>,
+    pub sounds: Vec<String>,
+    /// The code index of each script, by script index (SCPT).
+    pub scripts: Vec<i32>,
+}
+
+impl GameData {
+    pub fn load(form: &Form<'_>) -> Result<GameData, LoadError> {
+        let game = Game::read(form)?;
+        Ok(GameData {
+            program: Rc::new(Program::load(form)?),
+            objects: world::read_objects(form)?,
+            rooms: world::read_rooms(form)?,
+            sprites: game.sprites,
+            backgrounds: game.backgrounds,
+            fonts: game.fonts,
+            sounds: game.sounds.into_iter().map(|s| s.name).collect(),
+            scripts: read_scripts(form)?,
+        })
+    }
+
+    /// The code index of script `index`.
+    pub fn script_code(&self, index: usize) -> Option<usize> {
+        self.scripts
+            .get(index)
+            .and_then(|&c| usize::try_from(c).ok())
+    }
+
+    /// True if `object` is `ancestor` or a child of it.
+    pub fn is_a(&self, object: i32, ancestor: i32) -> bool {
+        let mut o = object;
+        for _ in 0..64 {
+            if o == ancestor {
+                return true;
+            }
+            match self.objects.get(o as usize) {
+                Some(obj) if obj.parent >= 0 => o = obj.parent,
+                _ => return false,
+            }
+        }
+        false
+    }
+
+    /// The code of event (`kind`, `sub`) of `object`, from the object or
+    /// the nearest parent that has it. Returns the object that owns the
+    /// event and its code indexes.
+    pub fn event(&self, object: i32, kind: usize, sub: u32) -> Option<(i32, &[i32])> {
+        let mut o = object;
+        for _ in 0..64 {
+            let obj = self.objects.get(usize::try_from(o).ok()?)?;
+            if let Some(ev) = obj
+                .events
+                .get(kind)
+                .and_then(|l| l.iter().find(|e| e.subtype == sub))
+            {
+                return Some((o, &ev.codes));
+            }
+            if obj.parent < 0 {
+                return None;
+            }
+            o = obj.parent;
+        }
+        None
+    }
+}
+
+/// SCPT: a pointer list. Each entry is a name pointer and a `u32` code index.
+fn read_scripts(form: &Form<'_>) -> Result<Vec<i32>, pocketale_gmdata::Error> {
+    let Some(chunk) = form.chunk(b"SCPT") else {
+        return Ok(Vec::new());
+    };
+    let r = pocketale_gmdata::reader::Reader::new(form.data);
+    r.ptr_list(chunk.offset, "SCPT list")?
+        .into_iter()
+        .map(|at| r.i32(at + 4, "SCPT code"))
+        .collect()
+}

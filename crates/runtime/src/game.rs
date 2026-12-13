@@ -1,0 +1,485 @@
+//! The running game: instances, rooms, events, and the frame loop.
+
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    rc::Rc,
+};
+
+use pocketale_vm::{Ctx, Host, Program, Value, interp::ALL, run};
+
+use crate::{data::GameData, draw::DrawCmd, instance::Instance};
+
+/// Event types of GameMaker 1.4.
+pub mod ev {
+    pub const CREATE: usize = 0;
+    pub const DESTROY: usize = 1;
+    pub const ALARM: usize = 2;
+    pub const STEP: usize = 3;
+    pub const COLLISION: usize = 4;
+    pub const KEYBOARD: usize = 5;
+    pub const OTHER: usize = 7;
+    pub const DRAW: usize = 8;
+    pub const KEYPRESS: usize = 9;
+    pub const KEYRELEASE: usize = 10;
+
+    pub const STEP_NORMAL: u32 = 0;
+    pub const STEP_BEGIN: u32 = 1;
+    pub const STEP_END: u32 = 2;
+    pub const OTHER_GAME_START: u32 = 2;
+    pub const OTHER_ROOM_START: u32 = 4;
+    pub const OTHER_ROOM_END: u32 = 5;
+    pub const OTHER_ANIMATION_END: u32 = 7;
+    pub const OTHER_USER0: u32 = 10;
+    pub const DRAW_NORMAL: u32 = 0;
+    pub const DRAW_GUI: u32 = 64;
+}
+
+/// The first ID for an instance that the game makes at run time.
+const FIRST_RUNTIME_ID: i32 = 10_000_000;
+
+/// The state of the keyboard. Key codes are the virtual key codes of
+/// GameMaker.
+#[derive(Debug, Clone, Default)]
+pub struct Keys {
+    pub down: BTreeSet<u32>,
+    pub pressed: BTreeSet<u32>,
+    pub released: BTreeSet<u32>,
+}
+
+pub struct Game {
+    pub data: GameData,
+    pub instances: Vec<Instance>,
+    pub globals: HashMap<u32, Value>,
+    pub room: usize,
+    pub pending_room: Option<usize>,
+    pub next_id: i32,
+    pub frame: u64,
+    pub keys: Keys,
+    /// Built-in functions that the game called and the runtime does not
+    /// have, with the number of calls.
+    pub missing: BTreeMap<String, u64>,
+    /// Errors of the game code, in order. The runtime keeps the first ones.
+    pub errors: Vec<String>,
+    /// The draw commands of the current frame.
+    pub draw: Vec<DrawCmd>,
+    pub state: crate::state::State,
+    /// The rooms that kept their instances when the game left them.
+    pub saved_rooms: HashMap<usize, Vec<Instance>>,
+    pub ended: bool,
+    /// The running events: (object that owns the code, event type,
+    /// subtype). `event_inherited` reads the top.
+    pub event_stack: Vec<(i32, usize, u32)>,
+}
+
+const MAX_ERRORS: usize = 200;
+
+impl Game {
+    pub fn new(data: GameData) -> Game {
+        Game {
+            data,
+            instances: Vec::new(),
+            globals: HashMap::new(),
+            room: 0,
+            pending_room: None,
+            next_id: FIRST_RUNTIME_ID,
+            frame: 0,
+            keys: Keys::default(),
+            missing: BTreeMap::new(),
+            errors: Vec::new(),
+            draw: Vec::new(),
+            state: crate::state::State::new(),
+            saved_rooms: HashMap::new(),
+            ended: false,
+            event_stack: Vec::new(),
+        }
+    }
+
+    pub fn script_code(&self, index: usize) -> Option<usize> {
+        self.data.script_code(index)
+    }
+
+    pub fn log_error(&mut self, e: String) {
+        if self.errors.len() < MAX_ERRORS {
+            self.errors.push(e);
+        }
+    }
+
+    pub fn inst(&self, id: i32) -> Option<&Instance> {
+        self.instances.iter().find(|i| i.id == id && i.alive)
+    }
+
+    pub fn inst_mut(&mut self, id: i32) -> Option<&mut Instance> {
+        self.instances.iter_mut().find(|i| i.id == id && i.alive)
+    }
+
+    /// Runs the code indexes of an event for one instance.
+    pub fn run_codes(&mut self, codes: &[i32], ctx: Ctx) {
+        for &c in codes {
+            if c < 0 {
+                continue;
+            }
+            if let Err(e) = run(self, c as usize, ctx, Vec::new()) {
+                self.log_error(e.to_string());
+            }
+        }
+    }
+
+    /// Performs event (`kind`, `sub`) for instance `id`. Returns false if
+    /// the object has no such event.
+    pub fn perform(&mut self, id: i32, kind: usize, sub: u32, other: i32) -> bool {
+        let Some(object) = self.inst(id).map(|i| i.object) else {
+            return false;
+        };
+        self.perform_as(id, object, kind, sub, other)
+    }
+
+    /// Performs the event of `object` (or its nearest parent that has it)
+    /// for instance `id`.
+    pub fn perform_as(&mut self, id: i32, object: i32, kind: usize, sub: u32, other: i32) -> bool {
+        let Some((owner, codes)) = self.data.event(object, kind, sub) else {
+            return false;
+        };
+        let codes = codes.to_vec();
+        self.event_stack.push((owner, kind, sub));
+        self.run_codes(
+            &codes,
+            Ctx {
+                self_id: id,
+                other_id: other,
+            },
+        );
+        self.event_stack.pop();
+        true
+    }
+
+    /// Performs an event for every live instance, in creation order.
+    pub fn perform_all(&mut self, kind: usize, sub: u32) {
+        let ids: Vec<i32> = self
+            .instances
+            .iter()
+            .filter(|i| i.alive && i.active)
+            .map(|i| i.id)
+            .collect();
+        for id in ids {
+            if self.inst(id).is_some() {
+                self.perform(id, kind, sub, id);
+            }
+        }
+    }
+
+    /// Makes a new instance and runs its Create event.
+    pub fn create(&mut self, x: f64, y: f64, object: i32) -> i32 {
+        let id = self.next_id;
+        self.next_id += 1;
+        self.add_instance(id, object, x, y);
+        self.perform(id, ev::CREATE, 0, id);
+        id
+    }
+
+    fn add_instance(&mut self, id: i32, object: i32, x: f64, y: f64) {
+        let mut inst = Instance::new(id, object, x, y);
+        if let Some(o) = self.data.objects.get(object as usize) {
+            inst.sprite_index = o.sprite as f64;
+            inst.depth = o.depth as f64;
+            inst.visible = o.visible;
+            inst.solid = o.solid;
+            inst.persistent = o.persistent;
+            inst.mask_index = o.mask as f64;
+        }
+        self.instances.push(inst);
+    }
+
+    pub fn destroy(&mut self, id: i32) {
+        if self.inst(id).is_none() {
+            return;
+        }
+        self.perform(id, ev::DESTROY, 0, id);
+        if let Some(i) = self.inst_mut(id) {
+            i.alive = false;
+        }
+    }
+
+    /// Starts the game in the first room.
+    pub fn start(&mut self) {
+        self.enter_room(0, true);
+    }
+
+    /// Enters a room: places its instances, runs Create events and creation
+    /// code, the room creation code, and the Room Start events.
+    pub fn enter_room(&mut self, room: usize, game_start: bool) {
+        self.room = room;
+        let Some(data) = self.data.rooms.get(room).cloned() else {
+            self.log_error(format!("room {room} does not exist"));
+            return;
+        };
+        let restored = if data.persistent {
+            self.saved_rooms.remove(&room)
+        } else {
+            None
+        };
+        let mut new_ids = Vec::new();
+        match restored {
+            Some(insts) => self.instances.extend(insts),
+            None => {
+                for ri in &data.instances {
+                    let id = ri.id as i32;
+                    // A persistent instance that already exists keeps its state.
+                    if self.inst(id).is_some() {
+                        continue;
+                    }
+                    self.add_instance(id, ri.object, ri.x as f64, ri.y as f64);
+                    if let Some(i) = self.inst_mut(id) {
+                        i.image_xscale = ri.scale[0] as f64;
+                        i.image_yscale = ri.scale[1] as f64;
+                        i.image_angle = ri.rotation as f64;
+                    }
+                    self.next_id = self.next_id.max(id + 1);
+                    new_ids.push((id, ri.creation_code));
+                }
+                for (id, creation) in &new_ids {
+                    self.perform(*id, ev::CREATE, 0, *id);
+                    if *creation >= 0 && self.inst(*id).is_some() {
+                        self.run_codes(
+                            &[*creation],
+                            Ctx {
+                                self_id: *id,
+                                other_id: *id,
+                            },
+                        );
+                    }
+                }
+            }
+        }
+        if data.creation_code >= 0 {
+            let first = self.instances.iter().find(|i| i.alive).map_or(-4, |i| i.id);
+            self.run_codes(
+                &[data.creation_code],
+                Ctx {
+                    self_id: first,
+                    other_id: first,
+                },
+            );
+        }
+        if game_start {
+            self.perform_all(ev::OTHER, ev::OTHER_GAME_START);
+        }
+        self.perform_all(ev::OTHER, ev::OTHER_ROOM_START);
+    }
+
+    /// Leaves the current room for `next`.
+    fn change_room(&mut self, next: usize) {
+        self.perform_all(ev::OTHER, ev::OTHER_ROOM_END);
+        let persistent_room = self.data.rooms.get(self.room).is_some_and(|r| r.persistent);
+        let (keep, leave): (Vec<Instance>, Vec<Instance>) = std::mem::take(&mut self.instances)
+            .into_iter()
+            .filter(|i| i.alive)
+            .partition(|i| i.persistent);
+        if persistent_room {
+            self.saved_rooms.insert(self.room, leave);
+        }
+        self.instances = keep;
+        self.enter_room(next, false);
+    }
+
+    /// Moves each instance by its speed, gravity and friction.
+    fn move_instances(&mut self) {
+        for i in self.instances.iter_mut().filter(|i| i.alive && i.active) {
+            i.xprevious = i.x;
+            i.yprevious = i.y;
+            if i.friction != 0.0 {
+                let s = i.speed();
+                if s > 0.0 {
+                    let ns = (s - i.friction).max(0.0);
+                    i.hspeed *= ns / s;
+                    i.vspeed *= ns / s;
+                }
+            }
+            if i.gravity != 0.0 {
+                let r = i.gravity_direction.to_radians();
+                i.hspeed += i.gravity * r.cos();
+                i.vspeed -= i.gravity * r.sin();
+            }
+            i.x += i.hspeed;
+            i.y += i.vspeed;
+        }
+    }
+
+    fn animate(&mut self) {
+        let mut ended = Vec::new();
+        for i in self.instances.iter_mut().filter(|i| i.alive && i.active) {
+            let frames = self
+                .data
+                .sprites
+                .get(i.sprite_index as usize)
+                .filter(|_| i.sprite_index >= 0.0)
+                .map_or(0, |s| s.frames.len());
+            if frames == 0 {
+                continue;
+            }
+            i.image_index += i.image_speed;
+            if i.image_index >= frames as f64 {
+                i.image_index -= frames as f64;
+                ended.push(i.id);
+            } else if i.image_index < 0.0 {
+                i.image_index += frames as f64;
+                ended.push(i.id);
+            }
+        }
+        for id in ended {
+            self.perform(id, ev::OTHER, ev::OTHER_ANIMATION_END, id);
+        }
+    }
+
+    fn alarms(&mut self) {
+        let ids: Vec<i32> = self
+            .instances
+            .iter()
+            .filter(|i| i.alive && i.active)
+            .map(|i| i.id)
+            .collect();
+        for id in ids {
+            for a in 0..crate::instance::ALARMS {
+                let fire = match self.inst_mut(id) {
+                    Some(i) if i.alarm[a] > 0.0 => {
+                        i.alarm[a] -= 1.0;
+                        i.alarm[a] <= 0.0
+                    }
+                    _ => false,
+                };
+                if fire {
+                    if let Some(i) = self.inst_mut(id) {
+                        i.alarm[a] = -1.0;
+                    }
+                    self.perform(id, ev::ALARM, a as u32, id);
+                }
+            }
+        }
+    }
+
+    fn keyboard_events(&mut self) {
+        let down: Vec<u32> = self.keys.down.iter().copied().collect();
+        let pressed: Vec<u32> = self.keys.pressed.iter().copied().collect();
+        let released: Vec<u32> = self.keys.released.iter().copied().collect();
+        for k in down {
+            self.perform_all(ev::KEYBOARD, k);
+        }
+        for k in pressed {
+            self.perform_all(ev::KEYPRESS, k);
+        }
+        for k in released {
+            self.perform_all(ev::KEYRELEASE, k);
+        }
+    }
+
+    /// Runs one frame in the order of GameMaker 1.4.
+    pub fn step(&mut self) {
+        self.draw.clear();
+        self.perform_all(ev::STEP, ev::STEP_BEGIN);
+        self.alarms();
+        self.keyboard_events();
+        self.perform_all(ev::STEP, ev::STEP_NORMAL);
+        self.move_instances();
+        self.perform_all(ev::STEP, ev::STEP_END);
+        self.draw_frame();
+        self.animate();
+        self.instances.retain(|i| i.alive);
+        self.keys.pressed.clear();
+        self.keys.released.clear();
+        self.frame += 1;
+        if let Some(next) = self.pending_room.take() {
+            self.change_room(next);
+        }
+    }
+
+    fn draw_frame(&mut self) {
+        let mut ids: Vec<(f64, usize, i32)> = self
+            .instances
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| i.alive && i.active && i.visible)
+            .map(|(n, i)| (i.depth, n, i.id))
+            .collect();
+        // A larger depth draws first. Equal depths keep creation order.
+        ids.sort_by(|a, b| b.0.total_cmp(&a.0).then(a.1.cmp(&b.1)));
+        for (_, _, id) in ids {
+            if !self.perform(id, ev::DRAW, ev::DRAW_NORMAL, id) {
+                crate::builtins::draw_self(self, id);
+            }
+        }
+        let ids: Vec<i32> = self
+            .instances
+            .iter()
+            .filter(|i| i.alive && i.active)
+            .map(|i| i.id)
+            .collect();
+        for id in ids {
+            self.perform(id, ev::DRAW, ev::DRAW_GUI, id);
+        }
+    }
+}
+
+impl Host for Game {
+    fn program(&self) -> Rc<Program> {
+        self.data.program.clone()
+    }
+
+    fn instances_of(&self, target: i32) -> Vec<i32> {
+        let live = self.instances.iter().filter(|i| i.alive && i.active);
+        if target == ALL {
+            return live.map(|i| i.id).collect();
+        }
+        if target >= pocketale_vm::interp::FIRST_INSTANCE {
+            return live.filter(|i| i.id == target).map(|i| i.id).collect();
+        }
+        live.filter(|i| self.data.is_a(i.object, target))
+            .map(|i| i.id)
+            .collect()
+    }
+
+    fn get_var(&self, inst: i32, id: u32) -> Option<Value> {
+        self.instances
+            .iter()
+            .find(|i| i.id == inst)?
+            .vars
+            .get(&id)
+            .cloned()
+    }
+
+    fn set_var(&mut self, inst: i32, id: u32, v: Value) {
+        if let Some(i) = self.instances.iter_mut().find(|i| i.id == inst) {
+            i.vars.insert(id, v);
+        }
+    }
+
+    fn get_global(&self, id: u32) -> Option<Value> {
+        self.globals.get(&id).cloned()
+    }
+
+    fn set_global(&mut self, id: u32, v: Value) {
+        self.globals.insert(id, v);
+    }
+
+    fn get_builtin(&mut self, inst: i32, name: &str, index: Option<i64>) -> Result<Value, String> {
+        crate::vars::get(self, inst, name, index)
+    }
+
+    fn set_builtin(
+        &mut self,
+        inst: i32,
+        name: &str,
+        index: Option<i64>,
+        v: Value,
+    ) -> Result<(), String> {
+        crate::vars::set(self, inst, name, index, v)
+    }
+
+    fn call(&mut self, ctx: Ctx, name: &str, args: &[Value]) -> Result<Value, String> {
+        match crate::builtins::call(self, ctx, name, args) {
+            Some(r) => r,
+            None => {
+                *self.missing.entry(name.to_string()).or_insert(0) += 1;
+                Ok(Value::Real(0.0))
+            }
+        }
+    }
+}

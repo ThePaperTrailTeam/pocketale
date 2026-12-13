@@ -1,0 +1,285 @@
+//! Tests of the runtime on a small game that each test builds in code.
+
+use std::{collections::HashMap, rc::Rc};
+
+use pocketale_gmdata::world::{Event, NO_PARENT, Object, RoomData, RoomInstance};
+use pocketale_vm::{
+    Code, Func, Program, Slot, Value, Var,
+    decode::{BinOp, Decoded, Instr, Type, VarKind, VarRef},
+};
+
+use crate::{Game, GameData, game::ev};
+
+fn code(name: &str, instrs: Vec<Instr>) -> Code {
+    let n = instrs.len();
+    let d = instrs
+        .into_iter()
+        .enumerate()
+        .map(|(i, instr)| Decoded { addr: i * 4, instr })
+        .collect();
+    Code::new(name.into(), d, n * 4).unwrap()
+}
+
+fn var(v: usize) -> VarRef {
+    VarRef {
+        var: v,
+        kind: VarKind::Normal,
+        instance: -1,
+    }
+}
+
+fn alarm(v: usize, i: i32) -> Vec<Instr> {
+    // alarm[i] = value already on the stack
+    vec![
+        Instr::PushInt16(-1),
+        Instr::PushInt16(i as i16),
+        Instr::Pop {
+            var: VarRef {
+                var: v,
+                kind: VarKind::Array,
+                instance: -1,
+            },
+            value: Type::Int16,
+        },
+    ]
+}
+
+/// Variables: 0 self "hits", 1 built-in "x", 2 built-in "alarm".
+/// Functions: 0 "room_goto_next", 1 "no_such_function", 2 "instance_create".
+/// Codes: 0 create (hits = 0, alarm[0] = 2), 1 alarm 0 (hits += 1),
+/// 2 step (x += 1), 3 calls the missing function, 4 goes to the next room.
+fn game() -> Game {
+    let mut create = vec![
+        Instr::PushInt16(0),
+        Instr::Pop {
+            var: var(0),
+            value: Type::Int16,
+        },
+        Instr::PushInt16(2),
+    ];
+    create.extend(alarm(2, 0));
+    let codes = vec![
+        code("create", create),
+        code(
+            "alarm",
+            vec![
+                Instr::PushVar {
+                    var: var(0),
+                    scope: 0xC0,
+                },
+                Instr::PushInt16(1),
+                Instr::Bin {
+                    op: BinOp::Add,
+                    a: Type::Var,
+                    b: Type::Int16,
+                },
+                Instr::Pop {
+                    var: var(0),
+                    value: Type::Var,
+                },
+            ],
+        ),
+        code(
+            "step",
+            vec![
+                Instr::PushVar {
+                    var: var(1),
+                    scope: 0xC3,
+                },
+                Instr::PushInt16(1),
+                Instr::Bin {
+                    op: BinOp::Add,
+                    a: Type::Var,
+                    b: Type::Int16,
+                },
+                Instr::Pop {
+                    var: var(1),
+                    value: Type::Var,
+                },
+            ],
+        ),
+        code(
+            "missing",
+            vec![Instr::Call { func: 1, argc: 0 }, Instr::Popz(Type::Var)],
+        ),
+        code(
+            "next",
+            vec![Instr::Call { func: 0, argc: 0 }, Instr::Popz(Type::Var)],
+        ),
+    ];
+    let program = Program {
+        codes,
+        vars: vec![
+            Var {
+                name: Rc::from("hits"),
+                slot: Slot::Instance(0),
+            },
+            Var {
+                name: Rc::from("x"),
+                slot: Slot::Builtin(Rc::from("x")),
+            },
+            Var {
+                name: Rc::from("alarm"),
+                slot: Slot::Builtin(Rc::from("alarm")),
+            },
+        ],
+        funcs: vec![
+            Func::Builtin(Rc::from("room_goto_next")),
+            Func::Builtin(Rc::from("no_such_function")),
+            Func::Builtin(Rc::from("instance_create")),
+        ],
+        strings: Vec::new(),
+        by_name: HashMap::new(),
+    };
+    let ev_of = |sub: u32, c: i32| Event {
+        subtype: sub,
+        codes: vec![c],
+    };
+    let mut events = vec![Vec::new(); 13];
+    events[ev::CREATE] = vec![ev_of(0, 0)];
+    events[ev::ALARM] = vec![ev_of(0, 1)];
+    events[ev::STEP] = vec![ev_of(ev::STEP_NORMAL, 2)];
+    let obj = Object {
+        name: "obj_a".into(),
+        sprite: -1,
+        visible: true,
+        solid: false,
+        depth: 0,
+        persistent: false,
+        parent: NO_PARENT,
+        mask: -1,
+        events,
+    };
+    // obj_b is a child of obj_a with no events of its own.
+    let child = Object {
+        name: "obj_b".into(),
+        parent: 0,
+        events: vec![Vec::new(); 13],
+        ..obj.clone()
+    };
+    let room = |inst: Option<(i32, u32)>| RoomData {
+        name: "room".into(),
+        caption: String::new(),
+        width: 320,
+        height: 240,
+        speed: 30,
+        persistent: false,
+        background_color: 0,
+        draw_background_color: false,
+        creation_code: -1,
+        flags: 0,
+        backgrounds: Vec::new(),
+        views: Vec::new(),
+        instances: inst
+            .into_iter()
+            .map(|(object, id)| RoomInstance {
+                x: 10,
+                y: 20,
+                object,
+                id,
+                creation_code: -1,
+                scale: [1.0, 1.0],
+                color: 0xFFFF_FFFF,
+                rotation: 0.0,
+            })
+            .collect(),
+        tiles: Vec::new(),
+    };
+    Game::new(GameData {
+        program: Rc::new(program),
+        objects: vec![obj, child],
+        rooms: vec![room(Some((0, 100_001))), room(Some((1, 100_002)))],
+        sprites: Vec::new(),
+        backgrounds: Vec::new(),
+        fonts: Vec::new(),
+        sounds: Vec::new(),
+        scripts: Vec::new(),
+    })
+}
+
+fn hits(g: &Game, id: i32) -> Option<Value> {
+    g.inst(id)?.vars.get(&0).cloned()
+}
+
+#[test]
+fn room_start_runs_create_and_alarms_fire_after_their_steps() {
+    let mut g = game();
+    g.start();
+    assert_eq!(hits(&g, 100_001), Some(Value::Real(0.0)));
+    g.step();
+    assert_eq!(hits(&g, 100_001), Some(Value::Real(0.0)));
+    g.step();
+    assert_eq!(hits(&g, 100_001), Some(Value::Real(1.0)));
+    g.step();
+    assert_eq!(
+        hits(&g, 100_001),
+        Some(Value::Real(1.0)),
+        "an alarm fires one time"
+    );
+    assert_eq!(
+        g.inst(100_001).unwrap().x,
+        13.0,
+        "the step event runs every frame"
+    );
+    assert!(g.errors.is_empty(), "{:?}", g.errors);
+}
+
+#[test]
+fn a_child_object_uses_the_events_of_its_parent() {
+    let mut g = game();
+    g.start();
+    g.pending_room = Some(1);
+    g.step();
+    assert_eq!(g.room, 1);
+    assert!(
+        g.inst(100_001).is_none(),
+        "a non-persistent instance stays behind"
+    );
+    assert_eq!(
+        hits(&g, 100_002),
+        Some(Value::Real(0.0)),
+        "the child ran the parent Create event"
+    );
+}
+
+#[test]
+fn a_missing_function_is_counted_and_the_game_goes_on() {
+    let mut g = game();
+    g.start();
+    g.run_codes(
+        &[3, 3],
+        pocketale_vm::Ctx {
+            self_id: 100_001,
+            other_id: 100_001,
+        },
+    );
+    assert_eq!(g.missing.get("no_such_function"), Some(&2));
+    assert!(g.errors.is_empty());
+}
+
+#[test]
+fn room_goto_next_changes_the_room_at_the_end_of_the_frame() {
+    let mut g = game();
+    g.start();
+    g.run_codes(
+        &[4],
+        pocketale_vm::Ctx {
+            self_id: 100_001,
+            other_id: 100_001,
+        },
+    );
+    assert_eq!(g.room, 0);
+    g.step();
+    assert_eq!(g.room, 1);
+}
+
+#[test]
+fn instances_made_at_run_time_get_new_ids_and_run_create() {
+    let mut g = game();
+    g.start();
+    let id = g.create(1.0, 2.0, 0);
+    assert!(id > 100_001);
+    assert_eq!(hits(&g, id), Some(Value::Real(0.0)));
+    g.destroy(id);
+    assert!(g.inst(id).is_none());
+}
