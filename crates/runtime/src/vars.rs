@@ -214,8 +214,15 @@ pub fn set(
             g.pending_room = Some(r);
             return Ok(());
         }
-        "keyboard_key" | "keyboard_lastkey" | "room_persistent" | "show_score" | "show_lives"
-        | "show_health" | "score" | "lives" | "health" => return Ok(()),
+        "room_persistent" => {
+            let p = v.truthy();
+            if let Some(r) = g.data.rooms.get_mut(g.room) {
+                r.persistent = p;
+            }
+            return Ok(());
+        }
+        "keyboard_key" | "keyboard_lastkey" | "show_score" | "show_lives" | "show_health"
+        | "score" | "lives" | "health" => return Ok(()),
         _ => {}
     }
     if inst == GLOBAL {

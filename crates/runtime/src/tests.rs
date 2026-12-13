@@ -948,3 +948,28 @@ fn outside_room_runs_one_time_when_the_instance_leaves() {
     g.step();
     assert_eq!(hits(&g, id), Some(Value::Real(2.0)), "only when it leaves");
 }
+
+#[test]
+fn room_persistent_keeps_the_instances_of_the_room() {
+    let mut g = game();
+    g.start();
+    let id = g.instances[0].id;
+    g.inst_mut(id).unwrap().x = 77.0;
+    crate::vars::set(
+        &mut g,
+        pocketale_vm::interp::GLOBAL,
+        "room_persistent",
+        None,
+        Value::Real(1.0),
+    )
+    .unwrap();
+    g.pending_room = Some(1);
+    g.step();
+    assert_eq!(g.room, 1);
+    g.pending_room = Some(0);
+    g.step();
+    assert_eq!(g.room, 0);
+    // The instance comes back with its place after its one step in room 0.
+    // It does not step while the room is not the current room.
+    assert_eq!(g.inst(id).unwrap().x, 78.0);
+}
